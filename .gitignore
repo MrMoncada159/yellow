@@ -1,0 +1,18 @@
+# Archivos locales de referencia / inspiración (no se suben al repositorio)
+referencia.html
+referencia.mp4
+Referencia2.mp4
+WhatsApp Image 2026-12-05 at 10.46.36 PM (1).jpeg
+
+# Dependencias, cachés y herramientas locales
+node_modules/
+.vercel/
+.netlify/
+*.log
+
+# Archivos de sistema operativo y editores
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

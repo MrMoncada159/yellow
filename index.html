@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta property="og:title" content="Flor Angelina">
+  <title>Flor Angelina</title>
+
+  <!-- Tipografías para motor ASCII y líricas cinéticas multi-fuente en ASCII -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Dancing+Script:wght@700&family=Great+Vibes&family=JetBrains+Mono:ital,wght@0,500;0,700;1,500&family=Montserrat:ital,wght@0,800;0,900;1,800&family=Playfair+Display:ital,wght@0,700;1,700&display=swap">
+
+  <link rel="stylesheet" href="styles.css">
+
+  <!-- Precarga del grafo de módulos ES nativos (sin bundler) -->
+  <link rel="modulepreload" href="js/config.js">
+  <link rel="modulepreload" href="js/engine.js">
+  <link rel="modulepreload" href="js/audioSync.js">
+  <link rel="modulepreload" href="js/starfield.js">
+  <link rel="modulepreload" href="js/botany.js">
+  <link rel="modulepreload" href="js/mediaAscii.js">
+  <link rel="modulepreload" href="js/butterflies.js">
+  <link rel="modulepreload" href="js/lyrics.js">
+  <link rel="modulepreload" href="js/signature.js">
+  <link rel="modulepreload" href="js/timeline.js">
+  <link rel="modulepreload" href="js/preloader.js">
+  <link rel="modulepreload" href="js/main.js">
+</head>
+<body class="is-loading">
+  <!-- Único lienzo de render: todo (cielo, jardín, retratos, mariposas, líricas) se compone aquí -->
+  <canvas id="stage" aria-label="Obra ASCII audio-reactiva"></canvas>
+
+  <!-- HUD de calibración oculto: ?debug=1 o tecla D -->
+  <aside id="hud" class="hud" hidden>
+    <div class="hud-head">
+      <span id="hud-time" class="hud-time">00:00.000</span>
+      <span id="hud-state" class="hud-state">idle</span>
+    </div>
+    <div class="hud-row">
+      <span id="hud-fps">-- fps</span>
+      <span id="hud-grid">-- x --</span>
+    </div>
+    <div class="hud-row hud-sub" id="hud-cells">&nbsp;</div>
+
+    <div class="hud-bars">
+      <div class="hud-bar"><label>bass</label><i><b id="bar-bass" class="k-bass"></b></i><em id="val-bass">0.00</em></div>
+      <div class="hud-bar"><label>mids</label><i><b id="bar-mids" class="k-mids"></b></i><em id="val-mids">0.00</em></div>
+      <div class="hud-bar"><label>highs</label><i><b id="bar-highs" class="k-highs"></b></i><em id="val-highs">0.00</em></div>
+      <div class="hud-bar"><label>rms</label><i><b id="bar-energy" class="k-energy"></b></i><em id="val-energy">0.00</em></div>
+      <div class="hud-bar"><label>beat</label><i><b id="bar-beat" class="k-beat"></b></i><em id="val-beat">0</em></div>
+    </div>
+
+    <input id="hud-scrub" class="hud-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Scrubbing">
+
+    <div class="hud-row hud-controls">
+      <button id="hud-play" type="button" title="Play / Pausa">&#9654;</button>
+      <button id="hud-off-minus" type="button" title="SYNC_OFFSET -0.1s">-0.1s</button>
+      <span id="hud-offset" class="hud-offset">+0.000s</span>
+      <button id="hud-off-plus" type="button" title="SYNC_OFFSET +0.1s">+0.1s</button>
+      <button id="hud-off-reset" type="button" title="SYNC_OFFSET = 0">0</button>
+    </div>
+
+    <div class="hud-row hud-sub" id="hud-audio">&nbsp;</div>
+
+    <div class="hud-row hud-controls hud-media-btns" id="hud-media-btns">
+      <span class="hud-media-tag">debug</span>
+      <button type="button" id="hud-botany-btn" title="B · Jardín procedural (ciclo 12s → 100% fijo → off)">B</button>
+      <button type="button" id="hud-butterfly-btn" title="M · Mariposas (crisálidas → wander → orbit → vortex → guide → off)">M</button>
+      <button type="button" data-slot="1" title="1 · Ojos">1</button>
+      <button type="button" data-slot="2" title="2 · Silueta 1">2</button>
+      <button type="button" data-slot="3" title="3 · Silueta 2">3</button>
+      <button type="button" data-slot="4" title="4 · Retrato en cama">4</button>
+      <button type="button" data-slot="5" title="5 · Collage 4 sonrisas">5</button>
+      <button type="button" data-slot="6" title="6 · Video tierno">6</button>
+      <button type="button" data-slot="7" title="7 · Ramo real">7</button>
+      <button type="button" id="hud-sig-btn" title="F · Saltar al cierre Flor Angelina (4:12.0)">F</button>
+      <button type="button" data-slot="0" title="0 / Esc · Salir de vista previa">&times;</button>
+    </div>
+    <div class="hud-row hud-sub" id="hud-act">&nbsp;</div>
+    <div class="hud-row hud-sub" id="hud-botany">&nbsp;</div>
+    <div class="hud-row hud-sub" id="hud-butterflies">&nbsp;</div>
+    <div class="hud-row hud-sub" id="hud-media">&nbsp;</div>
+
+    <div class="hud-row hud-hint">D HUD · F ir a 4:12 ("Flor Angelina") · B jardín · M mariposas · 1–6 medios · Espacio play</div>
+  </aside>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

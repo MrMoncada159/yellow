@@ -1,0 +1,147 @@
+/* =========================================================================
+   styles.css — Viewport absoluto negro + HUD de calibración
+   ========================================================================= */
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;               /* móviles: excluye la barra dinámica del navegador */
+  background: #000000;
+  overflow: hidden;
+  touch-action: none;           /* sin scroll / zoom / pull-to-refresh */
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: #000000;
+  outline: none;
+  touch-action: none;
+}
+
+body.is-idle #stage { cursor: pointer; }
+
+/* ---------------------------------------------------------------------------
+   HUD de calibración (oculto por defecto)
+   --------------------------------------------------------------------------- */
+.hud {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  z-index: 10;
+  width: min(340px, calc(100vw - 20px));
+  padding: 10px 12px;
+  font: 11px/1.45 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+  color: #e9dcb0;
+  background: rgba(0, 0, 0, 0.78);
+  border: 1px solid rgba(255, 200, 61, 0.28);
+  border-radius: 6px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  touch-action: auto;            /* el slider debe poder arrastrarse en móvil */
+  -webkit-user-select: none;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.hud[hidden] { display: none; }
+
+.hud-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 2px;
+}
+.hud-time { font-size: 20px; font-weight: 700; color: #ffd36b; letter-spacing: 0.02em; }
+.hud-state { color: #8d8a7e; text-transform: uppercase; font-size: 10px; }
+
+.hud-row { display: flex; justify-content: space-between; gap: 8px; }
+.hud-sub { color: #8f8c80; font-size: 10px; display: block; white-space: normal; }
+.hud-hint { color: #6b685e; font-size: 9.5px; display: block; margin-top: 4px; }
+
+.hud-bars { margin: 6px 0 4px; }
+.hud-bar {
+  display: grid;
+  grid-template-columns: 38px 1fr 38px;
+  align-items: center;
+  gap: 6px;
+  height: 14px;
+}
+.hud-bar label { color: #a9a493; }
+.hud-bar em { font-style: normal; text-align: right; color: #d8cfae; }
+.hud-bar i {
+  position: relative;
+  display: block;
+  height: 6px;
+  background: #1b1a17;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.hud-bar b {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  will-change: transform;
+}
+.k-bass   { background: #ff8a3d; }
+.k-mids   { background: #ffd36b; }
+.k-highs  { background: #9fd4ff; }
+.k-energy { background: #e8e2cf; }
+.k-beat   { background: #ffffff; box-shadow: 0 0 6px #ffd36b; }
+
+.hud-scrub {
+  width: 100%;
+  margin: 6px 0;
+  accent-color: #ffc83d;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+.hud-controls { align-items: center; }
+.hud-controls button {
+  font: inherit;
+  color: #ffe6a1;
+  background: #15130e;
+  border: 1px solid rgba(255, 200, 61, 0.35);
+  border-radius: 4px;
+  padding: 3px 7px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hud-controls button:hover { background: #2a2414; }
+.hud-controls button:active { background: #3b321a; }
+.hud-controls button.is-active {
+  background: #ffc83d;
+  color: #0b0904;
+  border-color: #ffe6a1;
+  font-weight: 700;
+}
+.hud-offset { min-width: 70px; text-align: center; color: #ffd36b; }
+
+.hud-media-btns {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 200, 61, 0.16);
+  gap: 4px;
+}
+.hud-media-tag {
+  color: #a9a493;
+  font-size: 10px;
+  margin-right: auto;
+}

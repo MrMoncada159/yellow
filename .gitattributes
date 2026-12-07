@@ -1,0 +1,16 @@
+# Código fuente en UTF-8 con saltos de línea LF limpios para Linux / GitHub Pages / Vercel
+*.html text eol=lf
+*.css  text eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.json text eol=lf
+*.txt  text eol=lf
+*.md   text eol=lf
+
+# Protección estricta de archivos multimedia binarios
+*.mp3  binary
+*.mp4  binary
+*.jpg  binary
+*.jpeg binary
+*.png  binary
+*.webp binary
