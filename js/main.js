@@ -457,7 +457,7 @@ class App {
   _bindInput() {
     const engine = this.engine;
 
-    // Detección táctil/puntero tolerante a micro-desplazamiento en iOS/Android
+    // Detección táctil/puntero universal (Safari iOS, WKWebView WhatsApp/IG, Chrome Android y PC)
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!e.isPrimary) return;
       this._downX = e.clientX;
@@ -467,8 +467,26 @@ class App {
     this.canvas.addEventListener('pointerup', (e) => {
       if (!e.isPrimary) return;
       const dist = Math.hypot(e.clientX - this._downX, e.clientY - this._downY);
-      if (dist <= 18) this._tryStageStart();
+      if (dist <= 22) this._tryStageStart();
     });
+
+    this.canvas.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length > 0) {
+        this._downX = e.touches[0].clientX;
+        this._downY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    this.canvas.addEventListener('touchend', (e) => {
+      if (e.changedTouches && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        if (Math.hypot(t.clientX - this._downX, t.clientY - this._downY) <= 24) {
+          this._tryStageStart();
+        }
+      } else {
+        this._tryStageStart();
+      }
+    }, { passive: true });
 
     this.canvas.addEventListener('click', () => this._tryStageStart());
 
@@ -490,9 +508,12 @@ class App {
     window.addEventListener('orientationchange', req);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', req);
     const watchDpr = () => {
-      const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-      const onChange = () => { req(); mq.removeEventListener('change', onChange); watchDpr(); };
-      mq.addEventListener('change', onChange);
+      try {
+        const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+        if (!mq || !mq.addEventListener) return;
+        const onChange = () => { req(); mq.removeEventListener('change', onChange); watchDpr(); };
+        mq.addEventListener('change', onChange);
+      } catch { /* iOS WebKit legacy safe */ }
     };
     if (window.matchMedia) watchDpr();
 

@@ -87,25 +87,28 @@ export const GRID = Object.freeze({
   maxFont: 18,
   fontStep: 0.5,
   lineHeight: 1.12,
-  maxCells: 36000,
+  maxCells: 34000,
+  maxCellsMobile: 16000,
   fineSub: 2,                            // 2×2 micro-celdas por celda base
-  maxDpr: 3,
+  maxDpr: 2.5,
+  maxDprMobile: 2,                       // evita desborde de VRAM Jetsam en iPhone/iPad
   fallbackAdvance: 0.6,
 });
 
 export const COMPOSITE = Object.freeze({
   occlusion: 0.5,
   minAlpha: 0.012,
-  glowMin: 0.02,
+  glowMin: 0.06,
   fineGlowMin: 0.16,
 });
 
 export const ATLAS = Object.freeze({
-  size: 2048,
+  size: 1024,                            // 4 MB RGBA (antes 3×2048² = 50.4 MB que crasheaba iOS)
+  fineSize: 512,                         // 1 MB RGBA (>2 300 micro-glifos HD)
   maxGlyphs: 256,
-  maxFineGlyphs: 36,
-  glowBlur: 5,
-  fineGlowBlur: 3.2,
+  maxFineGlyphs: 48,
+  glowBlur: 4,
+  fineGlowBlur: 2.5,
 });
 
 /* ------------------------------------------------------------------------ */
@@ -198,9 +201,10 @@ export const MEDIA = Object.freeze({
   fitMarginMobile: 0.62,
   // Submuestreo interno extra (1.35× más celdas por retrato dentro del marco compacto)
   internalDensityBoost: 1.32,
-  videoFps: 28,
+  videoFps: 26,
   temporalSmooth: 0.28,
-  maxBakeSide: 960,
+  maxBakeSide: 820,
+  maxBakeSideMobile: 520,
   grade: Object.freeze({
     amber: 0xffb300,
     gold: 0xffd54f,
@@ -447,8 +451,8 @@ export const LYRICS = Object.freeze({
   warmGold: 0xffe066,
   ivoryColor: 0xfff8e7,        // marfil luminoso para contraste tipográfico
   roseAccent: 0xff80ab,        // acento cálido en palabras románticas
-  popDuration: 0.18,           // golpe elástico suave palabra por palabra
-  exitDuration: 0.55,          // disolución limpia entre planos del edit
+  popDuration: 0.14,           // golpe elástico instantáneo en cada palabra cantada
+  exitDuration: 0.34,          // corte limpio estilo Edit entre frases/subfrases
   fonts: Object.freeze({
     sans:   "900 {px}px 'Montserrat', 'Arial Black', 'Impact', sans-serif",
     serif:  "italic 700 {px}px 'Playfair Display', 'Georgia', 'Times New Roman', serif",
@@ -465,15 +469,15 @@ export const SIGNATURE = Object.freeze({
   textFull: 'Flor Angelina',
   mobileLines: Object.freeze(['Flor', 'Angelina']),
   fontStack: "400 {px}px 'Great Vibes', 'Dancing Script', 'Segoe Script', cursive",
-  startSec: 259.5,             // entra al desvanecerse la última estrofa acústica
-  sweepStartSec: 268.0,        // brisa lateral de pétalos cuando apaga el último acorde
-  endSec: 270.4,               // disolución completa hacia negro puro
-  writeDuration: 6.2,
+  startSec: 263.4,             // entra suave al cerrar "that you do" sobre el último acorde acústico
+  sweepStartSec: 268.6,        // brisa lateral de pétalos tras extinguirse la guitarra (267.6s)
+  endSec: 270.5,               // disolución completa hacia negro puro
+  writeDuration: 4.5,
   breezePetals: 32,
   guidePointsCount: 32,
 });
 
 export const TIMELINE = Object.freeze({
-  blackoutStartSec: 270.4,     // silencio final real del MP3 (270.4 – 272.1 s)
-  loopRestartSec: 271.9,       // ~1.5 s de paz en #000000 y reinicio limpio en startAtSec (2.05s)
+  blackoutStartSec: 270.5,     // silencio final real del MP3 (270.5 – 272.0 s)
+  loopRestartSec: 272.0,       // ~1.5 s de paz en #000000 y reinicio limpio en startAtSec (2.05s)
 });

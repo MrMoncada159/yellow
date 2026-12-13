@@ -33,17 +33,23 @@ export const quantize12 = (c) => ((c >>> 12) & 0xf00) | ((c >>> 8) & 0xf0) | ((c
 const quantizeAlpha = (a) => (a >= 0.984 ? 1 : ((a * 32 + 0.5) | 0) * 0.03125);
 
 const COLOR_KEYS_12 = 4096;
-const SHADOW_SHIFT = 8192;
+
+function isMobileOrIOSDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod|Android|Mobile/i.test(ua)) return true;
+  if (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return true;
+  return (typeof window !== 'undefined') && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 820;
+}
 
 /* ======================================================================== */
-/*  Atlas de glifos dinámico ultrarrápido (cero clip() en ruta rápida)      */
+/*  Atlas de glifos dinámico ultrarrápido (100% compatible con iOS WebKit)  */
 /* ======================================================================== */
 class GlyphAtlas {
-  constructor(glow, maxGlyphs = ATLAS.maxGlyphs) {
-    this.glow = glow;
+  constructor(maxGlyphs = ATLAS.maxGlyphs, atlasSize = ATLAS.size) {
     this.maxGlyphs = maxGlyphs;
     this.colorKeys = COLOR_KEYS_12;
-    this.size = ATLAS.size;
+    this.size = atlasSize;
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.size;
     this.canvas.height = this.size;
@@ -54,22 +60,18 @@ class GlyphAtlas {
     this.slotKey = new Int32Array(0);
     this.slotW = 1;
     this.slotH = 1;
-    this.pad = 0;
     this.capacity = 0;
     this.count = 0;
     this.cursor = 0;
     this.resets = 0;
     this.font = '';
     this.italicFont = '';
-    this.blur = 0;
     this.baseline = 0;
   }
 
-  configure(cellWd, cellHd, fontPx, blurPx, weight = '') {
-    this.blur = blurPx;
-    this.pad = this.glow ? Math.ceil(blurPx * 1.25) + 2 : 0;
-    this.slotW = cellWd + this.pad * 2;
-    this.slotH = cellHd + this.pad * 2;
+  configure(cellWd, cellHd, fontPx, weight = '') {
+    this.slotW = cellWd;
+    this.slotH = cellHd;
     const wPrefix = weight ? `${weight} ` : '';
     this.font = `${wPrefix}${fontPx.toFixed(2)}px ${GRID.fontFamily}`;
     this.italicFont = `italic ${this.font}`;
@@ -132,37 +134,18 @@ class GlyphAtlas {
     const r = ((q >> 8) & 15) * 17;
     const g = ((q >> 4) & 15) * 17;
     const b = (q & 15) * 17;
-    const css = `rgb(${r},${g},${b})`;
     const cx = x + this.slotW * 0.5;
-    const by = y + this.pad + this.baseline;
+    const by = y + this.baseline;
 
     const isItalic = ch.charCodeAt(0) === 1;
     const glyphStr = isItalic ? ch.slice(1) : ch;
 
-    if (this.glow) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, y, this.slotW, this.slotH);
-      ctx.clip();
-      ctx.font = isItalic ? this.italicFont : this.font;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = css;
-      ctx.shadowColor = css;
-      ctx.shadowBlur = this.blur;
-      ctx.shadowOffsetX = SHADOW_SHIFT;
-      ctx.shadowOffsetY = 0;
-      ctx.fillText(glyphStr, cx - SHADOW_SHIFT, by);
-      ctx.fillText(glyphStr, cx - SHADOW_SHIFT, by);
-      ctx.restore();
-    } else {
-      // Ruta ultrarrápida sin clip() ni shadowBlur para glifos nítidos
-      ctx.font = isItalic ? this.italicFont : this.font;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = css;
-      ctx.fillText(glyphStr, cx, by);
-    }
+    // Cero shadowBlur / SHADOW_SHIFT (evita buffers CoreGraphics gigantes en iOS Safari)
+    ctx.font = isItalic ? this.italicFont : this.font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillText(glyphStr, cx, by);
   }
 }
 
@@ -175,7 +158,9 @@ export class AsciiEngine {
   /** @param {HTMLCanvasElement} canvas */
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    // Contexto 2D estándar (evita bug Metal de Safari iOS con alpha:false + 'lighter')
+    this.ctx = canvas.getContext('2d');
+    this.isMobileDevice = isMobileOrIOSDevice();
 
     // Métricas de grilla principal
     this.dpr = 1;
@@ -242,9 +227,8 @@ export class AsciiEngine {
     this.fineColX = new Int32Array(2048);
     this.fineRowY = new Int32Array(2048);
 
-    this.atlas = new GlyphAtlas(false, ATLAS.maxGlyphs);
-    this.glowAtlas = new GlyphAtlas(true, ATLAS.maxGlyphs);
-    this.fineAtlas = new GlyphAtlas(false, ATLAS.maxFineGlyphs);
+    this.atlas = new GlyphAtlas(ATLAS.maxGlyphs, ATLAS.size || 1024);
+    this.fineAtlas = new GlyphAtlas(ATLAS.maxFineGlyphs, ATLAS.fineSize || 512);
 
     this.stats = { drawn: 0, glowDrawn: 0, composited: 0, fineDrawn: 0 };
     this.masterAlpha = 1;
@@ -310,9 +294,12 @@ export class AsciiEngine {
   _resize() {
     if (this._metricsDirty) this._measureFont();
 
-    const vw = this.canvas.clientWidth || window.innerWidth;
-    const vh = this.canvas.clientHeight || window.innerHeight;
-    const dpr = clamp(window.devicePixelRatio || 1, 1, GRID.maxDpr);
+    const vw = this.canvas.clientWidth || window.innerWidth || 390;
+    const vh = this.canvas.clientHeight || window.innerHeight || 844;
+    this.isMobileDevice = isMobileOrIOSDevice() || Math.min(vw, vh) < 820;
+    const dprCap = this.isMobileDevice ? (GRID.maxDprMobile || 2) : GRID.maxDpr;
+    const maxCellsCap = this.isMobileDevice ? (GRID.maxCellsMobile || 16000) : GRID.maxCells;
+    const dpr = clamp(window.devicePixelRatio || 1, 1, dprCap);
     const adv = this.charAdvance;
     const sub = this.fineSub;
 
@@ -328,7 +315,7 @@ export class AsciiEngine {
       cellH = chd / dpr;
       cols = Math.max(1, Math.floor(vw / cellW));
       rows = Math.max(1, Math.floor(vh / cellH));
-      if (cols * rows <= GRID.maxCells || font >= GRID.maxFont) break;
+      if (cols * rows <= maxCellsCap || font >= GRID.maxFont) break;
       font += GRID.fontStep;
     }
 
@@ -381,13 +368,11 @@ export class AsciiEngine {
     for (let fy = 0; fy < fineRows; fy++) this.fineRowY[fy] = oy + fy * subChd;
 
     const fontPx = font * dpr;
-    const blurPx = ATLAS.glowBlur * (font / 14) * dpr;
-    this.atlas.configure(cwd, chd, fontPx, blurPx);
-    this.glowAtlas.configure(cwd, chd, fontPx, blurPx);
+    this.atlas.configure(cwd, chd, fontPx);
 
     const fineFontPx = Math.max(5.8, (subChd / GRID.lineHeight) * 1.02);
     const fineWeight = fineFontPx < 9.8 ? '600' : '500';
-    this.fineAtlas.configure(subCwd, subChd, fineFontPx, 0, fineWeight);
+    this.fineAtlas.configure(subCwd, subChd, fineFontPx, fineWeight);
 
     for (let l = 0; l < LAYER_COUNT; l++) {
       this.layers[l].char.fill(0);
@@ -672,11 +657,14 @@ export class AsciiEngine {
     }
 
     if (glowCells > 0) {
-      const G = this.glowAtlas;
-      const gImg = G.canvas, gw = G.slotW, gh = G.slotH, pad = G.pad;
+      // Halo aditivo suave reutilizando `this.atlas` (0 MB extra de VRAM, 100% seguro en iOS)
+      const gw = Math.round(sw * 1.56), gh = Math.round(sh * 1.56);
+      const padX = (gw - sw) * 0.5, padY = (gh - sh) * 0.5;
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = true;
       ctx.globalCompositeOperation = 'lighter';
       for (let y = 0; y < rows; y++) {
-        const dy = rowY[y] - pad;
+        const dy = rowY[y] - padY;
         const base = y * cols;
         for (let x = 0; x < cols; x++) {
           const i = base + x;
@@ -684,14 +672,15 @@ export class AsciiEngine {
           if (g === 0) continue;
           const gv = og[i];
           if (gv <= glowMin) continue;
-          const a = quantizeAlpha(oa[i] * (gv > 1 ? 1 : gv) * ma);
+          const a = quantizeAlpha(oa[i] * (gv > 1 ? 1 : gv) * 0.36 * ma);
           if (a < 0.015) continue;
-          const s = G.slot(g, glyphs[g], quantize12(ocol[i]));
+          const s = A.slot(g, glyphs[g], quantize12(ocol[i]));
           if (a !== lastAlpha) { ctx.globalAlpha = a; lastAlpha = a; }
-          ctx.drawImage(gImg, G.slotX[s], G.slotY[s], gw, gh, colX[x] - pad, dy, gw, gh);
+          ctx.drawImage(aImg, A.slotX[s], A.slotY[s], sw, sh, colX[x] - padX, dy, gw, gh);
           this.stats.glowDrawn++;
         }
       }
+      ctx.imageSmoothingEnabled = prevSmooth;
       ctx.globalCompositeOperation = 'source-over';
     }
     return drawn;
@@ -715,10 +704,17 @@ export class AsciiEngine {
       ctx.drawImage(q.canvas, q.dx, q.dy, q.dw, q.dh);
       count += q.cellEstimate;
 
-      if (q.bloom && q.bloomAlpha > 0.01) {
+      if (q.bloomAlpha > 0.015) {
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = clamp(q.bloomAlpha * ma, 0, 1);
-        ctx.drawImage(q.bloom, q.dx, q.dy, q.dw, q.dh);
+        if (q.bloom) {
+          ctx.globalAlpha = clamp(q.bloomAlpha * ma, 0, 1);
+          ctx.drawImage(q.bloom, q.dx, q.dy, q.dw, q.dh);
+        } else {
+          // Bloom aditivo ligero sin necesitar un segundo canvas por lámina
+          const spread = 1.6 * this.dpr;
+          ctx.globalAlpha = clamp(q.bloomAlpha * 0.34 * ma, 0, 1);
+          ctx.drawImage(q.canvas, q.dx - spread, q.dy - spread, q.dw + spread * 2, q.dh + spread * 2);
+        }
         this.stats.glowDrawn++;
       }
     }

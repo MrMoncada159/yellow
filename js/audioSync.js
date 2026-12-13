@@ -108,48 +108,59 @@ export class AudioSync {
   /*  Grafo Web Audio (se crea dentro del gesto del usuario)                */
   /* ---------------------------------------------------------------------- */
   _ensureGraph() {
-    if (this.ctx) return;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AC({ latencyHint: 'interactive' });
-    this.ctx = ctx;
-    this.source = ctx.createMediaElementSource(this.audio);
+    if (this.ctx || this._graphFailed) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) {
+        this._graphFailed = true;
+        return;
+      }
+      const ctx = new AC({ latencyHint: 'interactive' });
+      this.ctx = ctx;
+      this.source = ctx.createMediaElementSource(this.audio);
 
-    const onset = ctx.createAnalyser();
-    onset.fftSize = BEAT.fftSize;
-    onset.smoothingTimeConstant = BEAT.smoothing;
-    onset.minDecibels = ANALYSIS.minDecibels;
-    onset.maxDecibels = ANALYSIS.maxDecibels;
+      const onset = ctx.createAnalyser();
+      onset.fftSize = BEAT.fftSize;
+      onset.smoothingTimeConstant = BEAT.smoothing;
+      onset.minDecibels = ANALYSIS.minDecibels;
+      onset.maxDecibels = ANALYSIS.maxDecibels;
 
-    const an = ctx.createAnalyser();
-    an.fftSize = ANALYSIS.fftSize;
-    an.smoothingTimeConstant = ANALYSIS.smoothing;
-    an.minDecibels = ANALYSIS.minDecibels;
-    an.maxDecibels = ANALYSIS.maxDecibels;
+      const an = ctx.createAnalyser();
+      an.fftSize = ANALYSIS.fftSize;
+      an.smoothingTimeConstant = ANALYSIS.smoothing;
+      an.minDecibels = ANALYSIS.minDecibels;
+      an.maxDecibels = ANALYSIS.maxDecibels;
 
-    // En serie: los AnalyserNode son pass-through, así ambos se procesan siempre.
-    this.source.connect(onset);
-    onset.connect(an);
-    an.connect(ctx.destination);
-    this.onsetAnalyser = onset;
-    this.analyser = an;
+      // En serie: los AnalyserNode son pass-through, así ambos se procesan siempre.
+      this.source.connect(onset);
+      onset.connect(an);
+      an.connect(ctx.destination);
+      this.onsetAnalyser = onset;
+      this.analyser = an;
 
-    this.freq = new Uint8Array(an.frequencyBinCount);              // 1024
-    this.timeDomain = new Float32Array(an.fftSize);                // 2048
-    this.timeDomainBytes = new Uint8Array(an.fftSize);
-    this.onsetFreq = new Uint8Array(onset.frequencyBinCount);      // 512
-    this.onsetPrev = new Uint8Array(onset.frequencyBinCount);
+      this.freq = new Uint8Array(an.frequencyBinCount);              // 1024
+      this.timeDomain = new Float32Array(an.fftSize);                // 2048
+      this.timeDomainBytes = new Uint8Array(an.fftSize);
+      this.onsetFreq = new Uint8Array(onset.frequencyBinCount);      // 512
+      this.onsetPrev = new Uint8Array(onset.frequencyBinCount);
 
-    const sr = ctx.sampleRate;
-    this.sampleRate = sr;
-    this.binHz = sr / an.fftSize;
-    this.onsetBinHz = sr / onset.fftSize;
-    const maxA = an.frequencyBinCount - 1, maxO = onset.frequencyBinCount - 1;
-    const B = ANALYSIS.bands;
-    this.bins.bass = binRange(B.bass[0], B.bass[1], this.binHz, maxA);
-    this.bins.mids = binRange(B.mids[0], B.mids[1], this.binHz, maxA);
-    this.bins.highs = binRange(B.highs[0], B.highs[1], this.binHz, maxA);
-    this.bins.kick = binRange(BEAT.kick[0], BEAT.kick[1], this.onsetBinHz, maxO);
-    this.bins.strum = binRange(BEAT.strum[0], BEAT.strum[1], this.onsetBinHz, maxO);
+      const sr = ctx.sampleRate || 44100;
+      this.sampleRate = sr;
+      this.binHz = sr / an.fftSize;
+      this.onsetBinHz = sr / onset.fftSize;
+      const maxA = an.frequencyBinCount - 1, maxO = onset.frequencyBinCount - 1;
+      const B = ANALYSIS.bands;
+      this.bins.bass = binRange(B.bass[0], B.bass[1], this.binHz, maxA);
+      this.bins.mids = binRange(B.mids[0], B.mids[1], this.binHz, maxA);
+      this.bins.highs = binRange(B.highs[0], B.highs[1], this.binHz, maxA);
+      this.bins.kick = binRange(BEAT.kick[0], BEAT.kick[1], this.onsetBinHz, maxO);
+      this.bins.strum = binRange(BEAT.strum[0], BEAT.strum[1], this.onsetBinHz, maxO);
+    } catch (err) {
+      console.warn('[audioSync] WebAudio restringido en este navegador; reproduciendo audio directo:', err);
+      this._graphFailed = true;
+      this.analyser = null;
+      this.onsetAnalyser = null;
+    }
   }
 
   /**
@@ -207,13 +218,27 @@ export class AudioSync {
       this._srcAttached = true;
     }
     this._ensureGraph();
-    const resume = this.ctx.state !== 'running' ? this.ctx.resume() : Promise.resolve();
-    try { this.audio.currentTime = fromTime; } catch { /* readyState 0: se aplica al cargar */ }
+    const resume = (this.ctx && this.ctx.state !== 'running')
+      ? this.ctx.resume().catch(() => {})
+      : Promise.resolve();
+
+    const a = this.audio;
+    this._seekTarget = fromTime;
+    this._seekHoldUntil = performance.now() + 260;
+    if (a.readyState >= 1) {
+      try { a.currentTime = fromTime; } catch { /* Safari iOS diferido */ }
+    } else if (fromTime > 0) {
+      const applyDeferredSeek = () => {
+        try { a.currentTime = fromTime; } catch { /* ignore */ }
+      };
+      a.addEventListener('loadedmetadata', applyDeferredSeek, { once: true });
+    }
+
     this._resetClock(fromTime);
     this._resetBeat();
     this.started = true;
     this.ended = false;
-    const play = this.audio.play();
+    const play = Promise.resolve(a.play());
     return Promise.all([resume, play]).catch((err) => {
       this.started = false;
       this.status = 'blocked';
@@ -448,7 +473,34 @@ export class AudioSync {
       te = Math.min(1, Math.sqrt(sum) * G.energy);
 
       this._detectBeat(nowMs * 0.001, dt, playing);
-    } else {
+    }
+
+    // Respaldo rítmico sintético (86.68 BPM de "Yellow") si WebView iOS silencia FFT
+    if (playing && (!this.analyser || (tb + tm + th < 0.003 && media > 2.4 && media < 267.0))) {
+      const isQuiet =
+        media < 13.3 ||
+        (media > 107.8 && media < 112.9) ||
+        (media > 191.1 && media < 195.8) ||
+        media > 251.6;
+      const amp = isQuiet ? 0.34 : 0.76;
+      const beatPeriod = 60 / 86.68;
+      const phase = ((media - 2.18) % beatPeriod + beatPeriod) % beatPeriod / beatPeriod;
+      const pulse = Math.exp(-phase * 4.4);
+      tb = amp * (0.38 + 0.52 * pulse);
+      tm = amp * (0.42 + 0.34 * (0.5 + 0.5 * Math.sin(media * 3.1)));
+      th = amp * (0.28 + 0.32 * pulse);
+      te = amp * (0.44 + 0.34 * pulse);
+      if (phase < 0.08 && nowMs * 0.001 - this._lastBeatAt > 0.35) {
+        f.beatPulse = Math.max(f.beatPulse, 0.72 * amp);
+        f.beat = true;
+        f.beatCount++;
+        f.bpm = 86.7;
+        this._lastBeatAt = nowMs * 0.001;
+      } else {
+        f.beatPulse *= Math.exp(-dt / BEAT.decay);
+        f.beat = false;
+      }
+    } else if (!this.analyser) {
       f.beatPulse *= Math.exp(-dt / BEAT.decay);
       f.beat = false;
     }

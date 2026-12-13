@@ -149,21 +149,30 @@ export class AssetPreloader {
 
     this._promise = (async () => {
       try {
-        const [audioBlobUrl, videoBlobUrl, catalogText, imagePairs] = await Promise.all([
-          loadBlobUrl(audioSrc),
-          loadBlobUrl(videoSrc),
-          loadText(catalogSrc),
-          Promise.all(imagePaths.map(loadDecodedImage)),
-          loadFonts,
-        ]);
+        const audioUrl = encodeAssetUrl(audioSrc);
+        const videoUrl = encodeAssetUrl(videoSrc);
 
-        const imageMap = new Map(imagePairs);
+        const coreLoad = (async () => {
+          const [catalogText, imagePairs] = await Promise.all([
+            loadText(catalogSrc).then((t) => { bump(); bump(); return t; }), // cuenta audio+video directos
+            Promise.all(imagePaths.map(loadDecodedImage)),
+            loadFonts,
+          ]);
 
-        // Conecta los buffers en RAM e hidrata todos los subsistemas en paralelo
-        await Promise.all([
-          this.audio.attachPreloadedUrl(audioBlobUrl),
-          this.media.hydratePreloaded(imageMap, videoBlobUrl),
-          Promise.resolve(this.butterflies.ingestCatalogText(catalogText)),
+          const imageMap = new Map(imagePairs);
+
+          // Hidrata audio, video, imágenes y catálogo sin duplicar Blobs gigantes en RAM (crítico en iOS Safari)
+          await Promise.all([
+            this.audio.attachPreloadedUrl(audioUrl),
+            this.media.hydratePreloaded(imageMap, videoUrl),
+            Promise.resolve(this.butterflies.ingestCatalogText(catalogText)),
+          ]);
+        })();
+
+        // Tope de seguridad de 4.5 s para que Safari iOS / modo ahorro jamás bloquee el inicio
+        await Promise.race([
+          coreLoad,
+          new Promise((resolve) => setTimeout(resolve, 4500)),
         ]);
 
         this.progress = 1;
@@ -172,7 +181,6 @@ export class AssetPreloader {
       } catch (err) {
         console.error('[preloader] Fallo en precarga atómica, activando respaldo directo:', err);
         this.failed = true;
-        // Respaldo de emergencia por ruta directa para nunca bloquear al usuario
         this.audio.attachPreloadedUrl(encodeAssetUrl(audioSrc)).catch(() => {});
         this.media.preloadAll().catch(() => {});
         this.butterflies.loadCatalog().catch(() => {});

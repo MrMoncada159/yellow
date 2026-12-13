@@ -1,20 +1,18 @@
 /**
  * timeline.js — Guion y Montaje Rítmico de la Historia "Flor Angelina".
  * --------------------------------------------------------------------------
- * Concebido como un Edit cinematográfico mobile/tablet-first donde cada corte,
- * flor en time-lapse, ramo 3D, retrato sin sobre-zoom, mariposa y bloque de
- * líricas en ASCII multi-tipografía dialogan en lados opuestos de la pantalla
- * sincronizados al milisegundo real de "Coldplay - Yellow.mp3" (2.05 – 272.0 s):
+ * Edit cinematográfico mobile/tablet-first sincronizado al milisegundo real
+ * con los formantes vocales PCM de "Coldplay - Yellow.mp3" (2.05 – 272.0 s):
  *
- *   Prólogo   (0:02.0 – 0:13.3)  Estrella fugaz · germinación de su Lirio Stargazer
- *   Cap. I    (0:13.3 – 0:35.5)  Explosión · Ramo 3D giratorio en jarrón · Peonías
- *   Cap. II   (0:35.6 – 0:54.5)  Verso 1 · Sus ojos en el cielo + campanillas de oro
- *   Cap. III  (0:54.9 – 1:31.2)  Versos 2–3 · Tulipanes + Su ramo real + Crisálidas
- *   Cap. IV   (1:31.4 – 1:53.2)  Coro 1 · Eclosión · Siluetas 1→2 · Drop en cama
- *   Cap. V    (1:53.3 – 2:15.4)  Interludio · Cerezos blancos + Ramo 3D + 16 mariposas
- *   Cap. VI   (2:15.5 – 2:54.0)  Versos 4–5 · Sus 4 sonrisas al compás + Mosaico 2×2
- *   Cap. VII  (2:54.1 – 3:37.4)  Coro 2 y Clímax · Su video tierno + Lluvia de pétalos
- *   Epílogo   (3:37.5 – 4:32.0)  "It's true" · Flores blancas · "Flor Angelina" → #000
+ *   Prólogo   (0:02.0 – 0:13.3)  Estrella fugaz · Semilla → Capullo 3D Stargazer
+ *   Cap. I    (0:13.3 – 0:35.8)  Explosión · Ramo 3D giratorio · Rosa 3D PM.mp4
+ *   Cap. II   (0:35.8 – 0:54.8)  Verso 1 · Sus ojos en el cielo + campanillas 3D
+ *   Cap. III  (0:55.1 – 1:35.5)  Versos 2–3 · Tulipanes 3D + Ramo real + Lirio 3D
+ *   Cap. IV   (1:35.6 – 1:53.0)  Coro 1 · Eclosión · Siluetas 1→2 · Drop en cama
+ *   Cap. V    (1:53.0 – 2:15.6)  Interludio · Cerezos 3D + Ramo 3D + 16 mariposas
+ *   Cap. VI   (2:15.6 – 2:58.1)  Versos 4–5 · Sus 4 sonrisas al compás + Mosaico 2×2
+ *   Cap. VII  (2:58.1 – 3:40.0)  Coro 2 y Clímax · Su video tierno + Rosa 3D + Pétalos
+ *   Epílogo   (3:40.0 – 4:32.0)  "It's true" · Lirio/Rosa 3D · "Flor Angelina" → #000
  */
 import { LAYER, SIGNATURE, TIMELINE } from './config.js';
 import { clamp, lerpColor } from './engine.js';
@@ -98,7 +96,7 @@ export class TimelineDirector {
       audioBoost: 0, beatPulse: 0, time: 0, layer: LAYER.PORTRAIT,
     };
     this._gOpts = {
-      open: 1, alpha: 1, scale: 0.62, centerX: 0.5, centerY: 0.52,
+      open: 1, dissolve: 0, alpha: 1, scale: 0.64, centerX: 0.5, centerY: 0.52,
       rotY: 0, mirror: false, rc: null,
     };
 
@@ -108,7 +106,7 @@ export class TimelineDirector {
     this._loopCooldownUntil = -1;
     this._firedSpark = false;
     this._firedCrash13 = false;
-    this._firedEclose91 = false;
+    this._firedEclose95 = false;
     this._firedCrash113 = false;
     this._firedClimax196 = false;
 
@@ -122,7 +120,7 @@ export class TimelineDirector {
     this._shockBirth = -10;
     this._firedSpark = false;
     this._firedCrash13 = false;
-    this._firedEclose91 = false;
+    this._firedEclose95 = false;
     this._firedCrash113 = false;
     this._firedClimax196 = false;
 
@@ -137,17 +135,15 @@ export class TimelineDirector {
   }
 
   /**
-   * Calcula posición editorial (offsetX, offsetY para Media o centerX, centerY para Garden)
-   * ubicando siempre el sujeto visual en el lado OPUESTO a las líricas activas!
+   * Posiciona el sujeto visual (flor 3D o retrato) siempre en el lado OPUESTO
+   * a las líricas activas para composición limpia de Edit en celular, tablet y PC.
    */
   _editorialSlot(subjectSide, isPortrait, vBand = 'lower') {
     if (isPortrait) {
-      // En vertical (celular y tablet vertical): líricas arriba → sujeto en tercio medio-inferior (o viceversa)
-      const cx = subjectSide === 'left' ? 0.44 : subjectSide === 'right' ? 0.56 : 0.50;
-      const cy = vBand === 'upper' ? 0.27 : vBand === 'center' ? 0.50 : 0.64;
+      const cx = subjectSide === 'left' ? 0.45 : subjectSide === 'right' ? 0.55 : 0.50;
+      const cy = vBand === 'upper' ? 0.27 : vBand === 'center' ? 0.50 : 0.63;
       return { cx, cy, offX: (cx - 0.5) * 2, offY: (cy - 0.5) * 2 };
     }
-    // En horizontal (PC y tablet horizontal): división limpia Izquierda (0.29) vs Derecha (0.71)
     const cx = subjectSide === 'left' ? 0.29 : subjectSide === 'right' ? 0.71 : 0.50;
     const cy = vBand === 'upper' ? 0.30 : 0.51;
     return { cx, cy, offX: (cx - 0.5) * 2, offY: (cy - 0.5) * 2 };
@@ -159,7 +155,7 @@ export class TimelineDirector {
     const e = this.engine;
     const isPortrait = (e.viewW || e.cols) / Math.max(1, e.viewH || e.rows) < 1.05;
 
-    // 0) Reinicio infinito tras ~1.5 s de negro puro al terminar el acorde final (271.9 s)
+    // 0) Reinicio infinito tras ~1.5 s de negro puro al extinguirse la guitarra (272.0 s)
     if (
       !isScrubbing &&
       rc.now >= this._loopCooldownUntil &&
@@ -176,16 +172,16 @@ export class TimelineDirector {
       this._faunaStage = -1;
       this._firedSpark = t >= 3.7;
       this._firedCrash13 = t >= 13.34;
-      this._firedEclose91 = t >= 91.3;
-      this._firedCrash113 = t >= 113.3;
-      this._firedClimax196 = t >= 196.0;
+      this._firedEclose95 = t >= 95.55;
+      this._firedCrash113 = t >= 113.0;
+      this._firedClimax196 = t >= 195.9;
       this.butterflies._dAlive.fill(0);
     }
     this._lastTime = t;
 
-    // Ralentización íntima en los dos drops acústicos (108.0–113.2 s y 190.8–195.9 s)
-    const drop1 = envTrap(t, 107.8, 108.6, 112.6, 113.3);
-    const drop2 = envTrap(t, 190.6, 191.4, 195.2, 196.0);
+    // Ralentización íntima en los dos drops acústicos reales del MP3 (107.8–112.9 s y 191.1–195.85 s)
+    const drop1 = envTrap(t, 107.6, 108.4, 112.4, 113.1);
+    const drop2 = envTrap(t, 190.9, 191.6, 195.2, 195.95);
     const dropSlow = Math.max(drop1, drop2);
     this.timeScale = 1 - 0.55 * dropSlow;
 
@@ -196,8 +192,8 @@ export class TimelineDirector {
       this.media.pauseVideo();
       return;
     }
-    e.masterAlpha = t > 269.0
-      ? 1 - easeInOutSine((t - 269.0) / (TIMELINE.blackoutStartSec - 269.0))
+    e.masterAlpha = t > 269.1
+      ? 1 - easeInOutSine((t - 269.1) / (TIMELINE.blackoutStartSec - 269.1))
       : 1.0;
 
     // CAPA 0: Cielo estrellado + ondas + paralaje
@@ -212,11 +208,11 @@ export class TimelineDirector {
       this._renderGoldShockwave(rc.now - this._shockBirth);
     }
 
-    // CAPA 1: Escenas Botánicas Volumétricas 3D y Time-Lapse (Estilo Referencia1 + Referencia2)
+    // CAPA 1: Escenas Botánicas 3D Z-Buffer + Dispersión de Polen en Viento (Estilo PM.mp4)
     this.garden.heroActive = false;
     this._directBotanyStory(t, rc, isPortrait);
 
-    // CAPA 2: Sus Ojos, Siluetas, Ramo Real, 4 Sonrisas y Video (Sin Sobre-Zoom!)
+    // CAPA 2: Sus Ojos, Siluetas, Ramo Real, 4 Sonrisas y Video
     this._directMediaStory(t, rc.now, f, isPortrait);
 
     // CAPA 3: Mariposas Tropicales 2.5D, Crisálidas, Luciérnagas y Lluvia de Pétalos
@@ -226,26 +222,26 @@ export class TimelineDirector {
     if (dropSlow > 0.02) {
       this._renderAcousticFireflies(rc.ambient, dropSlow);
     }
-    if (t >= 196.0 && t < 222.0) {
-      const rainEnv = envTrap(t, 196.0, 197.6, 216.0, 221.5);
+    if (t >= 195.9 && t < 221.5) {
+      const rainEnv = envTrap(t, 195.9, 197.4, 217.5, 221.2);
       if (rainEnv > 0.01) this._renderAscendingPetalRain(t, rainEnv);
     }
 
-    // CAPA 4: Líricas Cinéticas en ASCII Multi-Tipografía + Firma "Flor Angelina"
-    this.lyrics.alphaMul = t > 266.8 ? clamp(1 - sub(t, 266.8, 268.2), 0, 1) : 1.0;
+    // CAPA 4: Líricas Cinéticas Palabra por Palabra en ASCII + Caligrafía "Flor Angelina"
+    this.lyrics.alphaMul = t > 265.0 ? clamp(1 - sub(t, 265.0, 266.2), 0, 1) : 1.0;
     this.lyrics.render(rc);
     this.signature.render(rc);
   }
 
   _resolveActName(t) {
     if (t < 13.34) return 'Prólogo · La Semilla';
-    if (t < 35.5)  return 'Cap. I · Ramo 3D y Despertar';
-    if (t < 54.6)  return 'Cap. II · Su Mirada en las Estrellas';
-    if (t < 91.3)  return 'Cap. III · Sus Flores y Crisálidas';
-    if (t < 113.3) return 'Cap. IV · Su Silueta y Retrato';
-    if (t < 135.4) return 'Cap. V · Danza Botánica 3D';
-    if (t < 174.0) return 'Cap. VI · Sus 4 Sonrisas';
-    if (t < 217.5) return 'Cap. VII · Su Video y Clímax';
+    if (t < 35.75) return 'Cap. I · Floración 3D y Ramo';
+    if (t < 54.9)  return 'Cap. II · Su Mirada en las Estrellas';
+    if (t < 95.55) return 'Cap. III · Sus Flores 3D y Crisálidas';
+    if (t < 113.0) return 'Cap. IV · Su Silueta y Retrato';
+    if (t < 135.6) return 'Cap. V · Danza Botánica 3D';
+    if (t < 178.1) return 'Cap. VI · Sus 4 Sonrisas';
+    if (t < 220.0) return 'Cap. VII · Su Video y Clímax';
     return 'Epílogo · Flor Angelina';
   }
 
@@ -259,12 +255,12 @@ export class TimelineDirector {
       this._shockBirth = nowSec;
       this.sky.spawnWave(nowSec, 1.0);
     }
-    if (!this._firedCrash113 && t >= 113.3) {
+    if (!this._firedCrash113 && t >= 113.0) {
       this._firedCrash113 = true;
       this._shockBirth = nowSec;
       this.sky.spawnWave(nowSec, 0.96);
     }
-    if (!this._firedClimax196 && t >= 196.0) {
+    if (!this._firedClimax196 && t >= 195.9) {
       this._firedClimax196 = true;
       this._shockBirth = nowSec;
       this.sky.spawnWave(nowSec, 1.0);
@@ -272,12 +268,13 @@ export class TimelineDirector {
   }
 
   /* ---------------------------------------------------------------------- */
-  /*  CAPA 1: Dirección de Flores Macro y Ramo 3D Giratorio                 */
+  /*  CAPA 1: Dirección de Flores 3D Z-Buffer + Dispersión de Polen PM.mp4  */
   /* ---------------------------------------------------------------------- */
-  _hero(kind, open, alpha, scale, slot, rotY, mirror, rc) {
+  _hero(kind, open, dissolve, alpha, scale, slot, rotY, mirror, rc) {
     if (alpha <= 0.01) return;
     const g = this._gOpts;
     g.open = open;
+    g.dissolve = dissolve;
     g.alpha = alpha;
     g.scale = scale;
     g.centerX = slot.cx;
@@ -289,147 +286,159 @@ export class TimelineDirector {
   }
 
   _directBotanyStory(t, rc, isPortrait) {
-    // 1) Prólogo (3.5 – 13.34 s): Capullo de Lirio Stargazer germinando en el centro
-    if (t >= 3.5 && t < 13.5) {
+    // 1) Prólogo (3.5 – 13.34 s): Semilla → Capullo 3D de Lirio Stargazer germinando
+    if (t >= 3.5 && t < 13.45) {
       const slot = this._editorialSlot('center', isPortrait, 'center');
       this._hero(
         'stargazer_lily',
-        0.04 + 0.32 * easeInOutSine(sub(t, 3.6, 13.3)),
-        envTrap(t, 3.5, 4.6, 12.6, 13.5),
-        isPortrait ? 0.58 : 0.62,
+        0.02 + 0.34 * easeInOutSine(sub(t, 3.6, 13.2)),
+        sub(t, 12.3, 13.4),
+        envTrap(t, 3.5, 4.5, 12.8, 13.45),
+        isPortrait ? 0.62 : 0.66,
         slot, 0, false, rc
       );
       return;
     }
 
-    // 2) Cap. I-A (13.34 – 24.6 s): Ramo 3D giratorio en jarrón (Homenaje Referencia2.mp4!)
+    // 2) Cap. I-A (13.34 – 24.7 s): Ramo 3D giratorio en jarrón de cristal (Referencia2.mp4!)
     if (t >= 13.3 && t < 24.8) {
       const slot = this._editorialSlot('center', isPortrait, 'center');
       this._hero(
         'bouquet_vase_3d',
-        0.38 + 0.62 * easeInOutSine(sub(t, 13.3, 19.5)),
-        envTrap(t, 13.3, 14.3, 23.8, 24.8),
-        isPortrait ? 0.66 : 0.70,
-        slot, (t - 13.3) * 0.58, false, rc
+        0.28 + 0.72 * easeInOutSine(sub(t, 13.3, 20.0)),
+        sub(t, 23.2, 24.75),
+        envTrap(t, 13.3, 14.2, 24.0, 24.8),
+        isPortrait ? 0.68 : 0.72,
+        slot, (t - 13.3) * 0.56, false, rc
       );
       return;
     }
 
-    // 3) Cap. I-B (24.5 – 35.6 s): Peonías carmesí gemelas abriendo en macro (referencia.mp4 00:33)
-    if (t >= 24.5 && t < 35.8) {
+    // 3) Cap. I-B (24.6 – 35.85 s): Rosa Filotáctica 3D de 26 pétalos abriendo desde semilla → ráfaga de polen (PM.mp4!)
+    if (t >= 24.6 && t < 35.9) {
       const slot = this._editorialSlot('center', isPortrait, 'center');
       this._hero(
-        'peonies_crimson',
-        0.22 + 0.78 * easeInOutSine(sub(t, 24.6, 33.5)),
-        envTrap(t, 24.5, 25.6, 34.6, 35.8),
-        isPortrait ? 0.64 : 0.68,
-        slot, 0, false, rc
+        'rose_bloom_3d',
+        0.02 + 0.98 * easeInOutSine(sub(t, 24.7, 33.4)),
+        sub(t, 33.9, 35.85),
+        envTrap(t, 24.6, 25.4, 35.1, 35.9),
+        isPortrait ? 0.68 : 0.72,
+        slot, (t - 24.6) * 0.42, false, rc
       );
       return;
     }
 
-    // 4) Cap. II cierre (49.4 – 54.6 s · "Yeah, they were all yellow"): Rama de campanillas amarillas!
-    if (t >= 49.4 && t < 54.8) {
-      const slot = this._editorialSlot('left', isPortrait, isPortrait ? 'upper' : 'center');
+    // 4) Cap. II cierre (49.8 – 54.9 s · "Yeah, they were all yellow"): Rama 3D de campanillas doradas
+    if (t >= 49.8 && t < 55.0 && !isPortrait) {
+      const slot = this._editorialSlot('left', false, 'center');
       this._hero(
         'forsythia_branch',
-        easeInOutSine(sub(t, 49.5, 53.8)),
-        envTrap(t, 49.4, 50.2, 53.9, 54.8) * (isPortrait ? 0.0 : 0.95), // en móvil arriba están sus ojos
-        0.58,
+        0.08 + 0.92 * easeInOutSine(sub(t, 49.9, 53.6)),
+        sub(t, 53.7, 54.95),
+        envTrap(t, 49.8, 50.5, 54.2, 55.0),
+        0.62,
         slot, 0, false, rc
       );
     }
 
-    // 5) Cap. III-A (54.8 – 63.2 s · "I came along / I wrote a song for you"): Tulipanes dorados!
-    if (t >= 54.8 && t < 63.3) {
-      const lyrRight = t >= 57.6;
+    // 5) Cap. III-A (55.0 – 66.4 s · "I came along / I wrote a song for you"): Tulipanes Cáliz 3D Oro y Llama!
+    if (t >= 55.0 && t < 66.45) {
+      const lyrRight = t >= 60.5;
       const slot = this._editorialSlot(lyrRight ? 'left' : 'right', isPortrait, 'lower');
       this._hero(
         'tulips_gold',
-        0.25 + 0.75 * easeInOutSine(sub(t, 54.9, 61.5)),
-        envTrap(t, 54.8, 55.6, 62.4, 63.3),
-        isPortrait ? 0.60 : 0.64,
+        0.04 + 0.96 * easeInOutSine(sub(t, 55.1, 63.8)),
+        sub(t, 64.7, 66.4),
+        envTrap(t, 55.0, 55.8, 65.6, 66.45),
+        isPortrait ? 0.64 : 0.68,
         slot, 0, lyrRight, rc
       );
       return;
     }
 
-    // 6) Cap. III-C (74.3 – 91.3 s · Verso 3 + 4 crisálidas): Lirio Oriental Stargazer abriendo al 100%!
-    if (t >= 74.3 && t < 91.4) {
-      const lyrRight = t >= 79.8 && t < 85.3;
+    // 6) Cap. III-C (77.1 – 95.6 s · Verso 3 + 4 crisálidas): Lirio Oriental Stargazer 3D Trompeta Real!
+    if (t >= 77.1 && t < 95.65) {
+      const lyrRight = t >= 83.0 && t < 88.5;
       const slot = this._editorialSlot(lyrRight ? 'left' : 'right', isPortrait, 'lower');
       this._hero(
         'stargazer_lily',
-        0.22 + 0.78 * easeInOutSine(sub(t, 74.4, 88.5)),
-        envTrap(t, 74.3, 75.3, 90.4, 91.4),
-        isPortrait ? 0.62 : 0.66,
+        0.05 + 0.95 * easeInOutSine(sub(t, 77.2, 91.5)),
+        sub(t, 93.7, 95.6),
+        envTrap(t, 77.1, 78.0, 94.8, 95.65),
+        isPortrait ? 0.66 : 0.70,
         slot, 0, lyrRight, rc
       );
       return;
     }
 
-    // 7) Cap. V Interludio Eléctrico (113.3 – 135.5 s): Flores blancas en rama → Ramo 3D giratorio
-    if (t >= 113.3 && t < 124.5) {
+    // 7) Cap. V Interludio Eléctrico (113.0 – 135.6 s): Rama 3D de Cerezos Blancos → Ramo 3D Giratorio
+    if (t >= 113.0 && t < 124.5) {
       const slot = this._editorialSlot('center', isPortrait, 'center');
       this._hero(
         'white_blossoms',
-        easeInOutSine(sub(t, 113.4, 122.0)),
-        envTrap(t, 113.3, 114.2, 123.5, 124.5),
-        isPortrait ? 0.66 : 0.70,
+        0.05 + 0.95 * easeInOutSine(sub(t, 113.1, 121.6)),
+        sub(t, 122.7, 124.45),
+        envTrap(t, 113.0, 113.9, 123.7, 124.5),
+        isPortrait ? 0.68 : 0.72,
         slot, 0, false, rc
       );
       return;
     }
-    if (t >= 124.2 && t < 135.5) {
+    if (t >= 124.2 && t < 135.65) {
       const slot = this._editorialSlot('center', isPortrait, 'center');
       this._hero(
         'bouquet_vase_3d',
-        1.0,
-        envTrap(t, 124.2, 125.2, 134.5, 135.5),
+        0.45 + 0.55 * easeInOutSine(sub(t, 124.2, 128.5)),
+        sub(t, 133.9, 135.6),
+        envTrap(t, 124.2, 125.1, 134.8, 135.65),
+        isPortrait ? 0.70 : 0.74,
+        slot, (t - 124.2) * 0.66, false, rc
+      );
+      return;
+    }
+
+    // 8) Clímax Instrumental parte 2 (208.2 – 220.05 s): Rosa Filotáctica 3D floreciendo bajo la lluvia de pétalos!
+    if (t >= 208.2 && t < 220.1) {
+      const slot = this._editorialSlot('center', isPortrait, 'center');
+      this._hero(
+        'rose_bloom_3d',
+        0.04 + 0.96 * easeInOutSine(sub(t, 208.3, 217.2)),
+        sub(t, 218.2, 220.05),
+        envTrap(t, 208.2, 209.1, 219.3, 220.1),
         isPortrait ? 0.68 : 0.72,
-        slot, (t - 124.2) * 0.68, false, rc
+        slot, (t - 208.2) * 0.52, false, rc
       );
       return;
     }
 
-    // 8) Clímax Instrumental parte 2 (206.8 – 217.5 s): Ramo 3D giratorio glorioso bajo lluvia de pétalos
-    if (t >= 206.8 && t < 217.6) {
-      const slot = this._editorialSlot('right', isPortrait, 'lower');
-      this._hero(
-        'bouquet_vase_3d',
-        1.0,
-        envTrap(t, 206.8, 208.0, 216.4, 217.6),
-        isPortrait ? 0.62 : 0.64,
-        slot, (t - 206.8) * 0.75, false, rc
-      );
-      return;
-    }
-
-    // 9) Epílogo Refrain A (217.4 – 231.7 s · "It's true / Look how they shine"): Lirio Stargazer radiante!
-    if (t >= 217.4 && t < 231.7) {
-      // 217.5 ('right'), 220.8 ('left'), 226.3 ('right') → flor se ubica siempre en el lado opuesto!
-      const lyrSide = (t >= 220.7 && t < 226.2) ? 'left' : 'right';
-      const slot = this._editorialSlot(lyrSide === 'left' ? 'right' : 'left', isPortrait, 'lower');
-      this._hero(
-        'stargazer_lily',
-        0.30 + 0.70 * easeInOutSine(sub(t, 217.5, 224.5)),
-        envTrap(t, 217.4, 218.2, 230.8, 231.7),
-        isPortrait ? 0.62 : 0.66,
-        slot, 0, lyrSide === 'right', rc
-      );
-      return;
-    }
-
-    // 10) Epílogo Refrain B (231.7 – 252.1 s · "Look how they shine for you"): Flores blancas abriendo!
-    if (t >= 231.7 && t < 252.1) {
-      const lyrLeft = (t < 237.2) || (t >= 242.7 && t < 248.2);
+    // 9) Epílogo Refrain A (219.95 – 237.9 s · "It's true / Look how they shine"): Lirio Stargazer 3D!
+    if (t >= 219.95 && t < 237.95) {
+      // Cues: 220.0 ('right'), 221.36 ('left'), 226.88 ('right'), 232.42 ('left')
+      const lyrLeft = (t >= 221.3 && t < 226.8) || (t >= 232.3);
       const slot = this._editorialSlot(lyrLeft ? 'right' : 'left', isPortrait, 'lower');
       this._hero(
-        'white_blossoms',
-        0.18 + 0.82 * easeInOutSine(sub(t, 231.8, 246.0)),
-        envTrap(t, 231.7, 232.6, 251.0, 252.1),
-        isPortrait ? 0.62 : 0.66,
+        'stargazer_lily',
+        0.08 + 0.92 * easeInOutSine(sub(t, 220.0, 232.0)),
+        sub(t, 236.1, 237.9),
+        envTrap(t, 219.95, 220.8, 237.1, 237.95),
+        isPortrait ? 0.65 : 0.68,
         slot, 0, !lyrLeft, rc
+      );
+      return;
+    }
+
+    // 10) Epílogo Refrain B (237.9 – 251.85 s · "Look how they shine for you"): Rosa 3D + ráfaga de polen!
+    if (t >= 237.9 && t < 251.9) {
+      // Cues: 238.02 ('right'), 243.40 ('left'), 249.00 ('right')
+      const lyrLeft = t >= 243.3 && t < 248.9;
+      const slot = this._editorialSlot(lyrLeft ? 'right' : 'left', isPortrait, 'lower');
+      this._hero(
+        'rose_bloom_3d',
+        0.06 + 0.94 * easeInOutSine(sub(t, 238.0, 248.2)),
+        sub(t, 250.0, 251.85),
+        envTrap(t, 237.9, 238.7, 251.1, 251.9),
+        isPortrait ? 0.65 : 0.68,
+        slot, (t - 237.9) * 0.44, !lyrLeft, rc
       );
     }
   }
@@ -443,167 +452,167 @@ export class TimelineDirector {
     const boost = f.mids;
     const beat = f.beatPulse;
 
-    // 1) Cap. II (35.5 – 54.6 s): Sus ojos en el firmamento opuestos a cada verso
-    if (t >= 35.5 && t < 54.6) {
-      const lyrRight = (t >= 38.3 && t < 43.9) || (t >= 49.4);
+    // 1) Cap. II (35.7 – 54.8 s): Sus ojos en el firmamento opuestos a cada estrofa del Verso 1
+    if (t >= 35.7 && t < 54.8) {
+      const lyrRight = (t >= 38.7 && t < 44.1) || (t >= 49.8);
       const slot = isPortrait
         ? this._editorialSlot('center', true, 'upper')
         : this._editorialSlot(lyrRight ? 'left' : 'right', false, 'center');
-      const kb = easeInOutSine(sub(t, 35.5, 54.6));
-      A.alpha = envTrap(t, 35.5, 37.2, 53.0, 54.6) * 0.98;
+      const kb = easeInOutSine(sub(t, 35.7, 54.8));
+      A.alpha = envTrap(t, 35.7, 37.2, 53.2, 54.8) * 0.98;
       A.scale = (isPortrait ? 0.92 : 0.88) * (0.97 + 0.05 * kb);
       A.offsetX = slot.offX;
       A.offsetY = slot.offY;
       A.warmth = undefined;
-      A.materialize = sub(t, 35.5, 37.6);
-      A.dissolve = sub(t, 52.8, 54.6);
+      A.materialize = sub(t, 35.7, 37.6);
+      A.dissolve = sub(t, 53.0, 54.8);
       A.audioBoost = boost;
       A.beatPulse = beat;
       A.time = nowSec;
       this.media.render('eyes', A);
     }
 
-    // 2) Cap. III-B (63.2 – 74.3 s · "And it was called Yellow"): Su ramo real `(4).jpeg`!
-    if (t >= 63.2 && t < 74.3) {
-      const lyrRight = t >= 68.8;
+    // 2) Cap. III-B (66.4 – 77.1 s · "And all the things you do / And it was called Yellow"): Su ramo real `(4).jpeg`!
+    if (t >= 66.4 && t < 77.1) {
+      const lyrRight = t >= 71.6;
       const slot = this._editorialSlot(lyrRight ? 'left' : 'right', isPortrait, 'lower');
-      const kb = easeInOutSine(sub(t, 63.2, 74.3));
-      A.alpha = envTrap(t, 63.2, 64.5, 72.9, 74.3) * 0.98;
+      const kb = easeInOutSine(sub(t, 66.4, 77.1));
+      A.alpha = envTrap(t, 66.4, 67.6, 75.7, 77.1) * 0.98;
       A.scale = 0.90 * (0.96 + 0.06 * kb);
       A.offsetX = slot.offX;
       A.offsetY = slot.offY;
       A.warmth = undefined;
-      A.materialize = sub(t, 63.2, 64.8);
-      A.dissolve = sub(t, 72.8, 74.3);
+      A.materialize = sub(t, 66.4, 67.9);
+      A.dissolve = sub(t, 75.6, 77.1);
       A.audioBoost = boost;
       A.beatPulse = beat;
       A.time = nowSec;
       this.media.render('bouquet_real', A);
     }
 
-    // 3) Cap. IV-A (91.3 – 97.2 s · "Your skin..."): Silueta 1 (cabello largo + ramo dorado)
-    if (t >= 91.3 && t < 97.2) {
+    // 3) Cap. IV-A (95.5 – 101.4 s · "Your skin, oh yeah, your skin and bones"): Silueta 1 `(2).jpeg`
+    if (t >= 95.5 && t < 101.4) {
       const slot = this._editorialSlot('right', isPortrait, 'lower');
-      const kb = easeInOutSine(sub(t, 91.3, 97.2));
-      A.alpha = envTrap(t, 91.3, 92.6, 95.8, 97.2) * 0.98;
+      const kb = easeInOutSine(sub(t, 95.5, 101.4));
+      A.alpha = envTrap(t, 95.5, 96.7, 100.1, 101.4) * 0.98;
       A.scale = 0.92 * (0.96 + 0.05 * kb);
       A.offsetX = slot.offX;
       A.offsetY = slot.offY;
       A.warmth = undefined;
-      A.materialize = sub(t, 91.3, 92.8);
-      A.dissolve = sub(t, 95.8, 97.2) * 0.6;
+      A.materialize = sub(t, 95.5, 96.9);
+      A.dissolve = sub(t, 100.1, 101.4) * 0.65;
       A.audioBoost = boost;
       A.beatPulse = beat;
       A.time = nowSec;
       this.media.render('silhouette_1', A);
     }
 
-    // 4) Cap. IV-B (96.6 – 108.0 s · "Turn into something beautiful"): Silueta 2 (vestido blanco)
-    if (t >= 96.6 && t < 108.0) {
-      const lyrLeft = t >= 102.3;
+    // 4) Cap. IV-B (100.9 – 109.2 s · "Turn into something beautiful / And you know"): Silueta 2 `(3).jpeg`
+    if (t >= 100.9 && t < 109.2) {
+      const lyrLeft = t >= 106.6;
       const slot = this._editorialSlot(lyrLeft ? 'right' : 'left', isPortrait, 'lower');
-      const kb = easeInOutSine(sub(t, 96.6, 108.0));
-      B.alpha = envTrap(t, 96.6, 98.0, 106.5, 108.0) * 0.98;
+      const kb = easeInOutSine(sub(t, 100.9, 109.2));
+      B.alpha = envTrap(t, 100.9, 102.2, 107.8, 109.2) * 0.98;
       B.scale = 0.92 * (0.96 + 0.05 * kb);
       B.offsetX = slot.offX;
       B.offsetY = slot.offY;
       B.warmth = undefined;
-      B.materialize = sub(t, 96.6, 98.2);
-      B.dissolve = sub(t, 106.4, 108.0);
+      B.materialize = sub(t, 100.9, 102.4);
+      B.dissolve = sub(t, 107.7, 109.2);
       B.audioBoost = boost;
       B.beatPulse = beat;
       B.time = nowSec;
       this.media.render('silhouette_2', B);
     }
 
-    // 5) Cap. IV-C (107.9 – 113.4 s · Drop acústico "You know I love you so"): Retrato en cama!
-    if (t >= 107.9 && t < 113.4) {
+    // 5) Cap. IV-C (108.8 – 113.3 s · Drop acústico "You know I love you so"): Retrato íntimo en cama `(5).jpeg`!
+    if (t >= 108.8 && t < 113.3) {
       const slot = this._editorialSlot('left', isPortrait, 'lower');
-      const kb = easeInOutSine(sub(t, 107.9, 113.4));
-      A.alpha = envTrap(t, 107.9, 109.0, 112.2, 113.4) * 0.99;
+      const kb = easeInOutSine(sub(t, 108.8, 113.3));
+      A.alpha = envTrap(t, 108.8, 109.9, 112.2, 113.3) * 0.99;
       A.scale = 0.92 * (0.96 + 0.06 * kb);
       A.offsetX = slot.offX;
       A.offsetY = slot.offY;
       A.warmth = undefined;
-      A.materialize = sub(t, 107.9, 109.2);
-      A.dissolve = sub(t, 112.1, 113.4);
+      A.materialize = sub(t, 108.8, 110.1);
+      A.dissolve = sub(t, 112.1, 113.3);
       A.audioBoost = boost * 0.85;
       A.beatPulse = beat * 0.6;
       A.time = nowSec;
       this.media.render('portrait_bed', A);
     }
 
-    // 6) Cap. VI (135.4 – 174.0 s · Versos 4 y 5): Sus 4 sonrisas al ritmo + Mosaico final!
-    if (t >= 135.4 && t < 143.8) {
-      const lyrRight = t >= 138.2;
-      this._renderEditorialPhoto('smile_0', t, 135.4, 136.5, 142.6, 143.8, lyrRight ? 'left' : 'right', boost, beat, nowSec, isPortrait);
+    // 6) Cap. VI (135.6 – 178.1 s · Versos 4 y 5): Sus 4 sonrisas al compás exacto + Mosaico 2×2!
+    if (t >= 135.6 && t < 143.6) {
+      const lyrRight = t >= 138.0;
+      this._renderEditorialPhoto('smile_0', t, 135.6, 136.6, 142.5, 143.6, lyrRight ? 'left' : 'right', boost, beat, nowSec, isPortrait);
     }
-    if (t >= 143.6 && t < 154.7) {
-      const lyrRight = t >= 149.2;
-      this._renderEditorialPhoto('smile_1', t, 143.6, 144.8, 153.4, 154.7, lyrRight ? 'left' : 'right', boost, beat, nowSec, isPortrait);
+    if (t >= 143.5 && t < 154.7) {
+      const lyrRight = t >= 149.6;
+      this._renderEditorialPhoto('smile_1', t, 143.5, 144.6, 153.5, 154.7, lyrRight ? 'left' : 'right', boost, beat, nowSec, isPortrait);
     }
-    if (t >= 154.6 && t < 163.2) {
-      const lyrRight = t >= 157.6;
-      this._renderEditorialPhoto('smile_2', t, 154.6, 155.7, 162.0, 163.2, lyrRight ? 'left' : 'right', boost, beat, nowSec, isPortrait);
+    if (t >= 154.6 && t < 166.1) {
+      const lyrRight = t >= 160.15;
+      this._renderEditorialPhoto('smile_2', t, 154.6, 155.7, 164.9, 166.1, lyrRight ? 'left' : 'right', boost, beat, nowSec, isPortrait);
     }
-    if (t >= 163.0 && t < 168.8) {
-      this._renderEditorialPhoto('smile_3', t, 163.0, 164.0, 167.7, 168.8, 'right', boost, beat, nowSec, isPortrait);
+    if (t >= 166.0 && t < 171.7) {
+      this._renderEditorialPhoto('smile_3', t, 166.0, 167.0, 170.6, 171.7, 'right', boost, beat, nowSec, isPortrait);
     }
-    if (t >= 168.6 && t < 174.1) {
-      // Mosaico 2×2 de las 4 sonrisas en "And it was all yellow"
-      this._renderEditorialPhoto('collage', t, 168.6, 169.6, 172.9, 174.1, 'left', boost, beat, nowSec, isPortrait);
+    if (t >= 171.55 && t < 178.15) {
+      // Mosaico 2×2 de las 4 sonrisas en "And it was all yellow" (171.65 – 177.85 s)
+      this._renderEditorialPhoto('collage', t, 171.55, 172.6, 176.9, 178.15, 'left', boost, beat, nowSec, isPortrait);
     }
 
-    // 7) Cap. VII (174.0 – 207.2 s · Coro 2 + Clímax): Su video tierno frunciendo la nariz (nítido y sin sobre-zoom!)
-    if (t >= 174.0 && t < 207.2) {
-      let subjSide = 'right';
-      if (t >= 179.5 && t < 185.1) subjSide = 'left';
-      else if (t >= 190.7 && t < 196.0) subjSide = 'left';
-      else if (t >= 196.0) subjSide = isPortrait ? 'center' : 'left';
+    // 7) Cap. VII (178.05 – 208.5 s · Coro 2 + Drop + Clímax): Su video tierno frunciendo la nariz!
+    if (t >= 178.05 && t < 208.5) {
+      let subjSide = 'right'; // 178.16–183.82 lyrics left → video right
+      if (t >= 183.95 && t < 189.2) subjSide = 'left';       // "Turn into something beautiful" right
+      else if (t >= 193.3 && t < 197.3) subjSide = 'left';   // "For you I'd bleed myself dry" right
+      else if (t >= 197.3) subjSide = isPortrait ? 'center' : 'left';
 
       const slot = this._editorialSlot(subjSide, isPortrait, 'lower');
-      const intimate = envTrap(t, 190.8, 191.8, 195.0, 196.0) * 0.05;
-      A.alpha = envTrap(t, 174.0, 175.4, 205.4, 207.2) * 0.99;
+      const intimate = envTrap(t, 191.0, 192.0, 195.2, 196.1) * 0.05;
+      A.alpha = envTrap(t, 178.05, 179.4, 206.7, 208.5) * 0.99;
       A.scale = 0.88 + intimate;
       A.offsetX = slot.offX;
       A.offsetY = slot.offY;
       A.warmth = undefined;
-      A.materialize = sub(t, 174.0, 175.6);
-      A.dissolve = sub(t, 205.2, 207.2);
+      A.materialize = sub(t, 178.05, 179.6);
+      A.dissolve = sub(t, 206.5, 208.5);
       A.audioBoost = boost;
       A.beatPulse = beat;
       A.time = nowSec;
       this.media.render('video', A);
     }
 
-    // En el estallido del clímax (196.0 – 207.0 s) sus ojos brillan arriba acompañando el video
-    if (t >= 196.0 && t < 207.2) {
+    // En el estallido del clímax (195.9 – 208.5 s) sus ojos regresan brillando en el firmamento
+    if (t >= 195.9 && t < 208.5) {
       const slot = isPortrait
         ? this._editorialSlot('center', true, 'upper')
         : this._editorialSlot('right', false, 'center');
-      B.alpha = envTrap(t, 196.0, 197.6, 205.4, 207.2) * 0.94;
+      B.alpha = envTrap(t, 195.9, 197.5, 206.7, 208.5) * 0.94;
       B.scale = isPortrait ? 0.84 : 0.82;
       B.offsetX = slot.offX;
       B.offsetY = slot.offY;
       B.warmth = undefined;
-      B.materialize = sub(t, 196.0, 197.8);
-      B.dissolve = sub(t, 205.2, 207.2);
+      B.materialize = sub(t, 195.9, 197.7);
+      B.dissolve = sub(t, 206.5, 208.5);
       B.audioBoost = boost;
       B.beatPulse = beat;
       B.time = nowSec;
       this.media.render('eyes', B);
     }
 
-    // 8) Epílogo íntimo (252.2 – 260.6 s · "Look at the stars"): última mirada suave antes de su nombre
-    if (t >= 252.2 && t < 260.6) {
-      const slot = this._editorialSlot(t < 255.3 ? 'right' : 'left', isPortrait, 'lower');
-      B.alpha = envTrap(t, 252.2, 253.6, 258.8, 260.6) * 0.92;
+    // 8) Epílogo acústico íntimo (251.85 – 261.2 s · "Look at the stars / Look how they shine for you")
+    if (t >= 251.85 && t < 261.2) {
+      const slot = this._editorialSlot(t < 254.5 ? 'right' : 'left', isPortrait, 'lower');
+      B.alpha = envTrap(t, 251.85, 253.2, 259.4, 261.2) * 0.92;
       B.scale = 0.86;
       B.offsetX = slot.offX;
       B.offsetY = slot.offY;
       B.warmth = undefined;
-      B.materialize = sub(t, 252.2, 253.8);
-      B.dissolve = sub(t, 258.6, 260.6);
+      B.materialize = sub(t, 251.85, 253.4);
+      B.dissolve = sub(t, 259.2, 261.2);
       B.audioBoost = boost * 0.7;
       B.beatPulse = beat * 0.5;
       B.time = nowSec;
@@ -687,7 +696,7 @@ export class TimelineDirector {
       return;
     }
 
-    if (t < 74.4) {
+    if (t < 77.2) {
       if (this._faunaStage !== 2) {
         this._setFaunaRoster(INTRO_BOUQUET_IDS, 'wander', 0.92);
         this._faunaStage = 2;
@@ -695,8 +704,8 @@ export class TimelineDirector {
       return;
     }
 
-    // Verso 3 (74.4 – 91.3 s): 4 crisálidas brillantes latiendo con el bajo antes del Coro 1
-    if (t < 91.3) {
+    // Verso 3 (77.2 – 95.55 s): 4 crisálidas brillantes latiendo con el bajo antes del Coro 1
+    if (t < 95.55) {
       if (this._faunaStage !== 3) {
         this._setFaunaRoster(PROLOGUE_IDS, 'wander', 0.82);
         for (let k = 0; k < 4; k++) {
@@ -704,7 +713,7 @@ export class TimelineDirector {
         }
         this._faunaStage = 3;
       }
-      const cProg = 0.08 + 0.86 * easeInOutSine(sub(t, 74.4, 91.1));
+      const cProg = 0.08 + 0.88 * easeInOutSine(sub(t, 77.2, 95.3));
       for (let k = 0; k < 4; k++) {
         const c = bf.pool[2 + k];
         if (c.state === 1) c.chrysalisProg = cProg;
@@ -712,11 +721,11 @@ export class TimelineDirector {
       return;
     }
 
-    // Coro 1 (91.3 – 113.3 s): Eclosión en 91.3 s → Morpho azul + Azufre amarillo
-    if (t < 113.3) {
+    // Coro 1 (95.55 – 113.0 s): Eclosión exacta en "Your skin" → Morpho azul + Azufre amarillo
+    if (t < 113.0) {
       if (this._faunaStage !== 4) {
-        if (!this._firedEclose91) {
-          this._firedEclose91 = true;
+        if (!this._firedEclose95) {
+          this._firedEclose95 = true;
           for (let k = 0; k < 4; k++) {
             const c = bf.pool[2 + k];
             if (c.state === 1) bf._triggerEclosionTakeoff(c, 2 + k);
@@ -729,8 +738,8 @@ export class TimelineDirector {
       return;
     }
 
-    // Interludio (113.3 – 135.4 s): 16 mariposas tropicales danzando con las flores y el ramo 3D
-    if (t < 135.4) {
+    // Interludio (113.0 – 135.6 s): 16 mariposas tropicales danzando con las flores 3D
+    if (t < 135.6) {
       if (this._faunaStage !== 5) {
         this._setFaunaRoster(INTERLUDE_SWARM_IDS, 'orbit', 0.96);
         bf.setOrbitCenter(0.50, 0.50, 0.35, 0.35);
@@ -739,8 +748,8 @@ export class TimelineDirector {
       return;
     }
 
-    // Versos 4–5 (135.4 – 174.0 s): Vuelo suave acompañando sus 4 sonrisas
-    if (t < 174.0) {
+    // Versos 4–5 (135.6 – 178.1 s): Vuelo suave acompañando sus 4 sonrisas
+    if (t < 178.1) {
       if (this._faunaStage !== 6) {
         this._setFaunaRoster(SMILES_IDS, 'wander', 0.90);
         this._faunaStage = 6;
@@ -748,8 +757,8 @@ export class TimelineDirector {
       return;
     }
 
-    // Coro 2 (174.0 – 196.0 s): Enmarcando su video tierno
-    if (t < 196.0) {
+    // Coro 2 (178.1 – 195.9 s): Enmarcando su video tierno
+    if (t < 195.9) {
       if (this._faunaStage !== 7) {
         this._setFaunaRoster(VIDEO_IDS, 'orbit', 0.92);
         bf.setOrbitCenter(0.50, isPortrait ? 0.56 : 0.50, 0.36, 0.34);
@@ -758,13 +767,13 @@ export class TimelineDirector {
       return;
     }
 
-    // Clímax + Refrain (196.0 – 259.5 s): Enjambre completo de 25 en vórtice → calma 'wander'
+    // Clímax + Refrain (195.9 – 263.4 s): Enjambre completo de 25 en vórtice → calma 'wander'
     if (t < SIGNATURE.startSec) {
       if (this._faunaStage !== 8) {
         bf.spawnSwarm(25);
         this._faunaStage = 8;
       }
-      if (t < 217.5) {
+      if (t < 220.0) {
         bf.setMode('vortex');
         bf.setOrbitCenter(0.50, 0.50, 0.36, 0.38);
       } else {
@@ -773,7 +782,7 @@ export class TimelineDirector {
       return;
     }
 
-    // Cierre Caligráfico (259.5 – 270.4 s): 25 mariposas trazan y coronan "Flor Angelina"
+    // Cierre Caligráfico (263.4 – 270.5 s): 25 mariposas trazan y coronan "Flor Angelina"
     if (this._faunaStage !== 9) {
       bf.spawnSwarm(25);
       bf.setMode('guideToTarget');
@@ -782,7 +791,7 @@ export class TimelineDirector {
     bf.setGuideTargets(this.signature.getLiveGuideTargets(t));
 
     const outroAlpha = t >= SIGNATURE.sweepStartSec
-      ? clamp(1 - sub(t, SIGNATURE.sweepStartSec, SIGNATURE.endSec - 0.2), 0, 1)
+      ? clamp(1 - sub(t, SIGNATURE.sweepStartSec, SIGNATURE.endSec - 0.15), 0, 1)
       : 1.0;
     for (let i = 0; i < bf.pool.length; i++) {
       if (bf.pool[i].state === 2) bf.pool[i].alpha = outroAlpha;
@@ -837,7 +846,7 @@ export class TimelineDirector {
 
   _renderAscendingPetalRain(t, env) {
     const e = this.engine;
-    const dtClimax = t - 196.0;
+    const dtClimax = t - 195.9;
     for (let i = 0; i < this._rainCount; i++) {
       const cyc = (dtClimax * this._rainSpd[i] + (i / this._rainCount)) % 1;
       const v = 1.02 - cyc * 1.08;

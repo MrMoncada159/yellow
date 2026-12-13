@@ -20,14 +20,9 @@ import { clamp, lerpColor } from './engine.js';
 const PI = Math.PI;
 
 function createOffscreen(w, h) {
-  let canvas;
-  if (typeof OffscreenCanvas !== 'undefined') {
-    canvas = new OffscreenCanvas(w, h);
-  } else {
-    canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-  }
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   return { canvas, ctx };
 }
@@ -231,6 +226,9 @@ export class SignatureScene {
         cov[cy * boxCols + cx] = sumA * invBlock;
       }
     }
+    // Libera inmediatamente el bitmap temporal para ahorrar VRAM en iOS
+    bc.width = 1;
+    bc.height = 1;
 
     // Extrae celdas activas con orientación tangencial Sobel y orden de escritura
     const rawCells = [];

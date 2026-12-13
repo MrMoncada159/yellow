@@ -31,14 +31,10 @@ function encodeMediaPath(rawPath) {
 }
 
 function createSurface(w, h, freqRead = false) {
-  let canvas;
-  if (typeof OffscreenCanvas !== 'undefined') {
-    canvas = new OffscreenCanvas(w, h);
-  } else {
-    canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-  }
+  // HTMLCanvasElement estándar (evita fugas IOSurface de OffscreenCanvas en Safari iOS)
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
   const ctx = freqRead
     ? canvas.getContext('2d', { willReadFrequently: true })
     : canvas.getContext('2d');
@@ -142,6 +138,19 @@ export class MediaAsciiProcessor {
     this._sampleCanvas = surf.canvas;
     this._sampleCtx = surf.ctx;
 
+    // Pool acotado de 4 láminas GPU reutilizables (soporta retratos, duetos y los 4 cuadrantes de collage con <4 MB de VRAM en iOS!)
+    this._sheetPool = [];
+    for (let i = 0; i < 4; i++) {
+      const s = createSurface(64, 64, false);
+      this._sheetPool.push({
+        canvas: s.canvas,
+        ctx: s.ctx,
+        ownerKey: '',
+        lastUsedTick: 0,
+      });
+    }
+    this._sheetTick = 1;
+
     this._scratchCap = 0;
     this._rawLuma = null;
     this._cleanLuma = null;
@@ -191,8 +200,7 @@ export class MediaAsciiProcessor {
       uprightW: 0,
       uprightH: 0,
       aspect: 1,
-      cleanCanvas: null,
-      cleanCtx: null,
+      sourceImg: null,
       rotOverride: null,
 
       tw: 0,
@@ -201,10 +209,6 @@ export class MediaAsciiProcessor {
       bakedSubW: 0,
       bakedSubH: 0,
       activeCells: 0,
-      asciiCanvas: null,
-      asciiCtx: null,
-      bloomCanvas: null,
-      bloomCtx: null,
 
       sampledRot: -1,
       sampledVideoSeq: -1,
@@ -303,21 +307,7 @@ export class MediaAsciiProcessor {
     entry.uprightW = Math.round(fullW);
     entry.uprightH = Math.round(fullH);
     entry.aspect = fullW / fullH;
-
-    const maxSide = MEDIA.maxBakeSide;
-    const down = Math.min(1, maxSide / Math.max(fullW, fullH));
-    const bw = Math.max(32, Math.round(fullW * down));
-    const bh = Math.max(32, Math.round(fullH * down));
-
-    const surf = entry.cleanCanvas
-      ? { canvas: entry.cleanCanvas, ctx: entry.cleanCtx }
-      : createSurface(bw, bh, true);
-    if (surf.canvas.width !== bw) surf.canvas.width = bw;
-    if (surf.canvas.height !== bh) surf.canvas.height = bh;
-    blitCroppedRotated(surf.ctx, img, sx, sy, sw, sh, bw, bh, rot);
-
-    entry.cleanCanvas = surf.canvas;
-    entry.cleanCtx = surf.ctx;
+    entry.sourceImg = img;
     entry.tw = 0;
   }
 
@@ -435,6 +425,7 @@ export class MediaAsciiProcessor {
   }
 
   onResize() {
+    for (const slot of this._sheetPool) slot.ownerKey = '';
     for (const entry of this.entries.values()) {
       entry.tw = 0;
       entry.th = 0;
@@ -583,23 +574,17 @@ export class MediaAsciiProcessor {
     sctx.setTransform(1, 0, 0, 1, 0, 0);
     sctx.clearRect(0, 0, tw, th);
     sctx.imageSmoothingEnabled = true;
-    if ('imageSmoothingQuality' in sctx) sctx.imageSmoothingQuality = 'high';
-    // Suavizado ligero previo para eliminar artefactos de compresión JPEG/H.264 en eyes y video
-    if ((spec.denoise || 0) >= 2 && 'filter' in sctx) {
-      sctx.filter = 'blur(0.75px)';
-    }
+    const [sx, sy, sw, sh] = entry.cropPx;
     if (!isVideo) {
-      sctx.drawImage(entry.cleanCanvas, 0, 0, tw, th);
+      blitCroppedRotated(sctx, entry.sourceImg, sx, sy, sw, sh, tw, th, rot);
     } else {
       const v = this.video;
-      const [sx, sy, sw, sh] = entry.cropPx;
       blitCroppedRotated(sctx, v, sx, sy, sw, sh, tw, th, rot);
       entry.sampledVideoSeq = this._videoSeq;
       entry.sampledVideoTime = v.currentTime;
       entry.lastSampleAt = nowSec;
       this._videoSamplesTotal++;
     }
-    if ('filter' in sctx) sctx.filter = 'none';
     sctx.restore();
 
     const data = sctx.getImageData(0, 0, tw, th).data;
@@ -870,21 +855,46 @@ export class MediaAsciiProcessor {
     entry.bakedWarmthQ = -1;
   }
 
-  _bakeAsciiSheet(entry, warmthQ) {
+  _acquireAsciiSheet(entry, warmthQ, forceRebake) {
     const e = this.engine;
     const tw = entry.tw, th = entry.th;
     const sw = e.subCwd, sh = e.subChd;
     const pw = tw * sw, ph = th * sh;
+    const ownerKey = `${entry.id}|${tw}×${th}|${sw}×${sh}|${warmthQ}`;
+    const tick = ++this._sheetTick;
 
-    if (!entry.asciiCanvas) {
-      const s = createSurface(pw, ph, false);
-      entry.asciiCanvas = s.canvas;
-      entry.asciiCtx = s.ctx;
+    // 1) Hit directo en el pool LRU de 4 láminas
+    if (!forceRebake) {
+      for (let i = 0; i < this._sheetPool.length; i++) {
+        const s = this._sheetPool[i];
+        if (s.ownerKey === ownerKey) {
+          s.lastUsedTick = tick;
+          return s.canvas;
+        }
+      }
     }
-    if (entry.asciiCanvas.width !== pw) entry.asciiCanvas.width = pw;
-    if (entry.asciiCanvas.height !== ph) entry.asciiCanvas.height = ph;
 
-    const actx = entry.asciiCtx;
+    // 2) Recicla la lámina existente del mismo entry o la menos usada (LRU)
+    let slotObj = null;
+    for (let i = 0; i < this._sheetPool.length; i++) {
+      if (this._sheetPool[i].ownerKey.startsWith(entry.id + '|')) {
+        slotObj = this._sheetPool[i];
+        break;
+      }
+    }
+    if (!slotObj) {
+      slotObj = this._sheetPool[0];
+      for (let i = 1; i < this._sheetPool.length; i++) {
+        if (this._sheetPool[i].lastUsedTick < slotObj.lastUsedTick) {
+          slotObj = this._sheetPool[i];
+        }
+      }
+    }
+
+    if (slotObj.canvas.width !== pw) slotObj.canvas.width = pw;
+    if (slotObj.canvas.height !== ph) slotObj.canvas.height = ph;
+
+    const actx = slotObj.ctx;
     actx.setTransform(1, 0, 0, 1, 0, 0);
     actx.clearRect(0, 0, pw, ph);
     actx.imageSmoothingEnabled = false;
@@ -894,7 +904,7 @@ export class MediaAsciiProcessor {
     const fGlyphs = e.fineGlyphs;
     const cellGlyph = entry.cellGlyph, vig = entry.vig, baseLuma = entry.baseLuma;
     const origColor = entry.origColor, gradeColor = entry.gradeColor;
-    const warmth = warmthQ * 0.05; // cuantización fina de 5%
+    const warmth = warmthQ * 0.05;
     const cutoff = MEDIA.blackCutoff;
 
     let lastAlpha = -1;
@@ -927,27 +937,14 @@ export class MediaAsciiProcessor {
     }
     actx.globalAlpha = 1;
 
-    const bw = Math.max(16, (pw >> 2)), bh = Math.max(16, (ph >> 2));
-    if (!entry.bloomCanvas) {
-      const bs = createSurface(bw, bh, false);
-      entry.bloomCanvas = bs.canvas;
-      entry.bloomCtx = bs.ctx;
-    }
-    if (entry.bloomCanvas.width !== bw) entry.bloomCanvas.width = bw;
-    if (entry.bloomCanvas.height !== bh) entry.bloomCanvas.height = bh;
-
-    const bctx = entry.bloomCtx;
-    bctx.setTransform(1, 0, 0, 1, 0, 0);
-    bctx.clearRect(0, 0, bw, bh);
-    bctx.imageSmoothingEnabled = true;
-    if ('filter' in bctx) bctx.filter = 'blur(3px)';
-    bctx.drawImage(entry.asciiCanvas, 0, 0, bw, bh);
-    if ('filter' in bctx) bctx.filter = 'none';
-
     entry.activeCells = activeCells;
     entry.bakedWarmthQ = warmthQ;
     entry.bakedSubW = sw;
     entry.bakedSubH = sh;
+
+    slotObj.ownerKey = ownerKey;
+    slotObj.lastUsedTick = tick;
+    return slotObj.canvas;
   }
 
   /* ---------------------------------------------------------------------- */
@@ -997,9 +994,7 @@ export class MediaAsciiProcessor {
 
     const warmth = clamp(o.warmth !== undefined ? o.warmth : entry.spec.warmth, 0, 1);
     const warmthQ = Math.round(warmth * 20);
-    if (reSampled || entry.bakedWarmthQ !== warmthQ) {
-      this._bakeAsciiSheet(entry, warmthQ);
-    }
+    const sheetCanvas = this._acquireAsciiSheet(entry, warmthQ, reSampled);
 
     const dissolve = clamp(o.dissolve !== undefined ? o.dissolve : 0, 0, 1);
     const materialize = clamp(o.materialize !== undefined ? o.materialize : 1, 0, 1);
@@ -1010,8 +1005,8 @@ export class MediaAsciiProcessor {
     const breath = isVideo ? 1.0 : (1.0 + 0.014 * Math.sin(nowSec * 0.72) + 0.007 * beatPulse);
     const targetVisualScale = (baseScale / (baseScale < 0.65 ? baseScale : 1.0)) / densityBoost * breath;
 
-    const dwPx = entry.asciiCanvas.width * targetVisualScale;
-    const dhPx = entry.asciiCanvas.height * targetVisualScale;
+    const dwPx = sheetCanvas.width * targetVisualScale;
+    const dhPx = sheetCanvas.height * targetVisualScale;
 
     const parShiftX = (Math.sin(nowSec * 0.52) * 2.5 + this.parallaxX * 7.5) * e.dpr;
     const parShiftY = (Math.cos(nowSec * 0.64) * 1.8 + this.parallaxY * 5.0) * e.dpr;
@@ -1034,7 +1029,7 @@ export class MediaAsciiProcessor {
 
     if (coreAlpha > 0.008) {
       e.queuePortraitQuad(
-        entry.asciiCanvas, entry.bloomCanvas,
+        sheetCanvas, null,
         dxPx, dyPx, dwPx, dhPx,
         coreAlpha, bloomAlpha, entry.activeCells,
         occCx, occCy, occRx, occRy, coreAlpha
