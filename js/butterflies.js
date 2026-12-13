@@ -18,8 +18,8 @@
  *      'wander' | 'orbit' | 'vortex' | 'guideToTarget'.
  *  · Cero basura por frame (pools tipados preasignados) sobre `LAYER.BUTTERFLY`.
  */
-import { LAYER, BUTTERFLIES } from './config.js';
-import { clamp, lerpColor } from './engine.js';
+import { LAYER, BUTTERFLIES } from './config.js?v=5';
+import { clamp, lerpColor } from './engine.js?v=5';
 
 const PI = Math.PI;
 const TAU = PI * 2;

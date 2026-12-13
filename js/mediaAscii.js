@@ -11,8 +11,8 @@
  *      fg_rgb = rgb * (1 - vividMix) + (rgb / max(r,g,b)) * vividMix
  *    + selección angular exacta de trazos Sobel `['-', '\\', '|', '/']`.
  */
-import { LAYER, MEDIA } from './config.js';
-import { clamp, rgb, lerpColor, quantize12 } from './engine.js';
+import { LAYER, MEDIA } from './config.js?v=5';
+import { clamp, rgb, lerpColor, quantize12 } from './engine.js?v=5';
 
 const INV255 = 1 / 255;
 const HALF_PI = Math.PI * 0.5;
@@ -134,19 +134,24 @@ export class MediaAsciiProcessor {
 
     this.dissolveGlyphs = Int32Array.from(MEDIA.dissolveGlyphs.map((c) => engine.fineGlyph(c)));
 
-    const surf = createSurface(64, 64, true);
+    const surf = createSurface(360, 360, true);
     this._sampleCanvas = surf.canvas;
     this._sampleCtx = surf.ctx;
+    this._rgbScratch = new Uint8Array(360 * 360 * 4);
 
-    // Pool acotado de 4 láminas GPU reutilizables (soporta retratos, duetos y los 4 cuadrantes de collage con <4 MB de VRAM en iOS!)
+    // Pool acotado de 4 láminas GPU de tamaño estático por resize (cero churn de IOSurface en Safari iOS)
+    const initSheetW = engine.isMobileDevice ? 480 : 720;
+    const initSheetH = engine.isMobileDevice ? 576 : 832;
     this._sheetPool = [];
     for (let i = 0; i < 4; i++) {
-      const s = createSurface(64, 64, false);
+      const s = createSurface(initSheetW, initSheetH, false);
       this._sheetPool.push({
         canvas: s.canvas,
         ctx: s.ctx,
         ownerKey: '',
         lastUsedTick: 0,
+        pw: 64,
+        ph: 64,
       });
     }
     this._sheetTick = 1;
@@ -201,6 +206,10 @@ export class MediaAsciiProcessor {
       uprightH: 0,
       aspect: 1,
       sourceImg: null,
+      srcRgba: null,
+      srcW: 0,
+      srcH: 0,
+      srcRot: -1,
       rotOverride: null,
 
       tw: 0,
@@ -256,24 +265,38 @@ export class MediaAsciiProcessor {
     return promise;
   }
 
-  async hydratePreloaded(imageMap, videoBlobUrl) {
-    for (const [src, img] of imageMap.entries()) {
-      this._imageMap.set(src, { img, promise: Promise.resolve(img) });
+  /**
+   * Extrae de inmediato los recortes submuestreados (<= 224 px en móvil/iOS, <= 340 px en PC)
+   * a TypedArrays compactos en JS y suelta por completo el `HTMLImageElement` original,
+   * reduciendo la memoria nativa ImageIO/CGImage de ~30 MB a 0 MB en Safari iOS.
+   */
+  ingestAndReleaseImage(rawSrc, img) {
+    if (!img) return;
+    const W = img.naturalWidth || img.width || 1;
+    const H = img.naturalHeight || img.height || 1;
+    for (const entry of this.entries.values()) {
+      if (entry.spec.kind === 'image' && entry.spec.src === rawSrc) {
+        entry.rawW = W;
+        entry.rawH = H;
+        this._bakeImageClean(entry, img);
+        entry.ready = true;
+      }
+    }
+  }
+
+  async hydratePreloaded(imageMap, videoUrl) {
+    if (imageMap && imageMap.size > 0) {
+      for (const [src, img] of imageMap.entries()) {
+        this.ingestAndReleaseImage(src, img);
+        try { img.onload = null; img.onerror = null; img.src = ''; } catch { /* ignore */ }
+      }
     }
     const jobs = [];
     for (const entry of this.entries.values()) {
       if (entry.spec.kind === 'image') {
-        const img = imageMap.get(entry.spec.src);
-        if (img) {
-          entry.rawW = img.naturalWidth || img.width;
-          entry.rawH = img.naturalHeight || img.height;
-          this._bakeImageClean(entry, img);
-          entry.ready = true;
-        } else {
-          jobs.push(this._loadImageEntry(entry));
-        }
+        if (!entry.ready) jobs.push(this._loadImageEntry(entry));
       } else {
-        jobs.push(this._loadVideoEntry(entry, videoBlobUrl));
+        jobs.push(this._loadVideoEntry(entry, videoUrl));
       }
     }
     this._preloadPromise = Promise.allSettled(jobs);
@@ -283,10 +306,9 @@ export class MediaAsciiProcessor {
   async _loadImageEntry(entry) {
     try {
       const img = await this._loadSharedImage(entry.spec.src);
-      entry.rawW = img.naturalWidth || img.width;
-      entry.rawH = img.naturalHeight || img.height;
-      this._bakeImageClean(entry, img);
-      entry.ready = true;
+      this.ingestAndReleaseImage(entry.spec.src, img);
+      this._imageMap.delete(entry.spec.src);
+      try { img.onload = null; img.onerror = null; img.src = ''; } catch { /* ignore */ }
     } catch (err) {
       entry.error = true;
       console.error(`[mediaAscii] Error cargando imagen "${entry.id}" (${entry.spec.src}):`, err);
@@ -304,10 +326,23 @@ export class MediaAsciiProcessor {
     const odd = (rot & 1) === 1;
     const fullW = odd ? sh : sw;
     const fullH = odd ? sw : sh;
-    entry.uprightW = Math.round(fullW);
-    entry.uprightH = Math.round(fullH);
-    entry.aspect = fullW / fullH;
-    entry.sourceImg = img;
+    entry.uprightW = Math.max(1, Math.round(fullW));
+    entry.uprightH = Math.max(1, Math.round(fullH));
+    entry.aspect = entry.uprightW / entry.uprightH;
+
+    const maxSide = Math.min(352, this.engine.isMobileDevice ? (MEDIA.maxBakeSideMobile || 224) : (MEDIA.maxBakeSide || 340));
+    const scale = Math.min(1, maxSide / Math.max(entry.uprightW, entry.uprightH));
+    const bw = clamp(Math.round(entry.uprightW * scale), 16, 352);
+    const bh = clamp(Math.round(entry.uprightH * scale), 16, 352);
+
+    const sctx = this._sampleCtx;
+    blitCroppedRotated(sctx, img, sx, sy, sw, sh, bw, bh, rot);
+    const pixels = sctx.getImageData(0, 0, bw, bh).data;
+    entry.srcRgba = new Uint8Array(pixels.buffer.slice(0));
+    entry.srcW = bw;
+    entry.srcH = bh;
+    entry.srcRot = rot;
+    entry.sourceImg = null; // Libera referencia al CGImage gigante
     entry.tw = 0;
   }
 
@@ -318,22 +353,14 @@ export class MediaAsciiProcessor {
       v.defaultMuted = true;
       v.loop = true;
       v.playsInline = true;
-      v.preload = 'auto';
+      v.preload = 'metadata';
       v.setAttribute('muted', '');
       v.setAttribute('playsinline', '');
       v.setAttribute('webkit-playsinline', '');
       v.setAttribute('loop', '');
       v.src = preloadedUrl || encodeMediaPath(entry.spec.src);
       this.video = v;
-
-      if ('requestVideoFrameCallback' in v) {
-        this._videoHasRVFC = true;
-        const onFrame = () => {
-          this._videoSeq++;
-          v.requestVideoFrameCallback(onFrame);
-        };
-        v.requestVideoFrameCallback(onFrame);
-      }
+      this._rvfcArmed = false;
 
       let settled = false;
       const markReady = () => {
@@ -354,6 +381,7 @@ export class MediaAsciiProcessor {
           entry.rawH = v.videoHeight;
           this._updateVideoGeometry(entry);
         }
+        markReady();
       });
       v.addEventListener('loadeddata', markReady);
       v.addEventListener('canplay', markReady);
@@ -361,8 +389,7 @@ export class MediaAsciiProcessor {
         entry.error = true;
         if (!settled) { settled = true; resolve(null); }
       }, { once: true });
-      v.load();
-      setTimeout(markReady, 1200);
+      setTimeout(markReady, 900);
     });
   }
 
@@ -382,7 +409,18 @@ export class MediaAsciiProcessor {
 
   ensureVideoPlaying() {
     const v = this.video;
-    if (!v || !v.paused) return;
+    if (!v) return;
+    if (!this._rvfcArmed && 'requestVideoFrameCallback' in v) {
+      this._rvfcArmed = true;
+      this._videoHasRVFC = true;
+      const onFrame = () => {
+        this._videoSeq++;
+        if (!v.paused) v.requestVideoFrameCallback(onFrame);
+        else this._rvfcArmed = false;
+      };
+      v.requestVideoFrameCallback(onFrame);
+    }
+    if (!v.paused) return;
     v.muted = true;
     const p = v.play();
     if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -425,7 +463,13 @@ export class MediaAsciiProcessor {
   }
 
   onResize() {
-    for (const slot of this._sheetPool) slot.ownerKey = '';
+    const capW = this.engine.isMobileDevice ? 480 : 720;
+    const capH = this.engine.isMobileDevice ? 576 : 832;
+    for (const slot of this._sheetPool) {
+      slot.ownerKey = '';
+      if (slot.canvas.width !== capW) slot.canvas.width = capW;
+      if (slot.canvas.height !== capH) slot.canvas.height = capH;
+    }
     for (const entry of this.entries.values()) {
       entry.tw = 0;
       entry.th = 0;
@@ -557,6 +601,47 @@ export class MediaAsciiProcessor {
     return Math.abs(v.currentTime - entry.sampledVideoTime) >= 0.015;
   }
 
+  _resampleBakedRgba(entry, tw, th) {
+    const need = tw * th * 4;
+    if (this._rgbScratch.length < need) this._rgbScratch = new Uint8Array(need);
+    const dst = this._rgbScratch;
+    const src = entry.srcRgba;
+    const sw = entry.srcW, sh = entry.srcH;
+    const swMax = sw - 1, shMax = sh - 1;
+    const scaleX = sw / tw;
+    const scaleY = sh / th;
+    let p = 0;
+
+    for (let y = 0; y < th; y++) {
+      const fy = clamp((y + 0.5) * scaleY - 0.5, 0, shMax);
+      const y0 = fy | 0;
+      const y1 = y0 < shMax ? y0 + 1 : shMax;
+      const wy = fy - y0;
+      const wy0 = 1 - wy;
+      const row0 = y0 * sw * 4;
+      const row1 = y1 * sw * 4;
+
+      for (let x = 0; x < tw; x++) {
+        const fx = clamp((x + 0.5) * scaleX - 0.5, 0, swMax);
+        const x0 = fx | 0;
+        const x1 = x0 < swMax ? x0 + 1 : swMax;
+        const wx = fx - x0;
+        const wx0 = 1 - wx;
+
+        const i00 = row0 + (x0 << 2), i10 = row0 + (x1 << 2);
+        const i01 = row1 + (x0 << 2), i11 = row1 + (x1 << 2);
+        const w00 = wx0 * wy0, w10 = wx * wy0, w01 = wx0 * wy, w11 = wx * wy;
+
+        dst[p]     = (src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11 + 0.5) | 0;
+        dst[p + 1] = (src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11 + 0.5) | 0;
+        dst[p + 2] = (src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11 + 0.5) | 0;
+        dst[p + 3] = 255;
+        p += 4;
+      }
+    }
+    return dst;
+  }
+
   _sampleEntry(entry, tw, th, rot, nowSec) {
     const n = tw * th;
     this._ensureScratch(n);
@@ -566,28 +651,27 @@ export class MediaAsciiProcessor {
     const isVideo = spec.kind === 'video';
     const sameSize = entry.tw === tw && entry.th === th && entry.sampledRot === rot;
 
-    const sc = this._sampleCanvas, sctx = this._sampleCtx;
-    if (sc.width !== tw) sc.width = tw;
-    if (sc.height !== th) sc.height = th;
-
-    sctx.save();
-    sctx.setTransform(1, 0, 0, 1, 0, 0);
-    sctx.clearRect(0, 0, tw, th);
-    sctx.imageSmoothingEnabled = true;
-    const [sx, sy, sw, sh] = entry.cropPx;
-    if (!isVideo) {
-      blitCroppedRotated(sctx, entry.sourceImg, sx, sy, sw, sh, tw, th, rot);
+    let data;
+    if (!isVideo && entry.srcRgba && entry.srcRot === rot) {
+      // Muestreo bilineal puro en CPU desde el recorte compacto (0 llamadas a Canvas/IOSurface!)
+      data = this._resampleBakedRgba(entry, tw, th);
     } else {
+      const sctx = this._sampleCtx;
+      const [sx, sy, sw, sh] = entry.cropPx;
       const v = this.video;
+      sctx.save();
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.clearRect(0, 0, tw, th);
+      sctx.imageSmoothingEnabled = true;
       blitCroppedRotated(sctx, v, sx, sy, sw, sh, tw, th, rot);
+      sctx.restore();
       entry.sampledVideoSeq = this._videoSeq;
       entry.sampledVideoTime = v.currentTime;
       entry.lastSampleAt = nowSec;
       this._videoSamplesTotal++;
+      data = sctx.getImageData(0, 0, tw, th).data;
     }
-    sctx.restore();
 
-    const data = sctx.getImageData(0, 0, tw, th).data;
     const raw = this._rawLuma, clean = this._cleanLuma, tmp = this._blurTmp;
     const meanFine = this._localMean, meanBroad = this._broadMean;
 
@@ -859,7 +943,6 @@ export class MediaAsciiProcessor {
     const e = this.engine;
     const tw = entry.tw, th = entry.th;
     const sw = e.subCwd, sh = e.subChd;
-    const pw = tw * sw, ph = th * sh;
     const ownerKey = `${entry.id}|${tw}×${th}|${sw}×${sh}|${warmthQ}`;
     const tick = ++this._sheetTick;
 
@@ -869,7 +952,7 @@ export class MediaAsciiProcessor {
         const s = this._sheetPool[i];
         if (s.ownerKey === ownerKey) {
           s.lastUsedTick = tick;
-          return s.canvas;
+          return s;
         }
       }
     }
@@ -891,12 +974,17 @@ export class MediaAsciiProcessor {
       }
     }
 
-    if (slotObj.canvas.width !== pw) slotObj.canvas.width = pw;
-    if (slotObj.canvas.height !== ph) slotObj.canvas.height = ph;
+    const capW = slotObj.canvas.width, capH = slotObj.canvas.height;
+    const pw = Math.min(capW, tw * sw);
+    const ph = Math.min(capH, th * sh);
+    const clrW = Math.min(capW, Math.max(pw, slotObj.pw || 64));
+    const clrH = Math.min(capH, Math.max(ph, slotObj.ph || 64));
+    slotObj.pw = pw;
+    slotObj.ph = ph;
 
     const actx = slotObj.ctx;
     actx.setTransform(1, 0, 0, 1, 0, 0);
-    actx.clearRect(0, 0, pw, ph);
+    actx.clearRect(0, 0, clrW, clrH);
     actx.imageSmoothingEnabled = false;
 
     const A = e.fineAtlas;
@@ -912,8 +1000,11 @@ export class MediaAsciiProcessor {
 
     for (let y = 0; y < th; y++) {
       const dy = y * sh;
+      if (dy + sh > ph) break;
       const row = y * tw;
       for (let x = 0; x < tw; x++) {
+        const dstX = x * sw;
+        if (dstX + sw > pw) break;
         const i = row + x;
         const g = cellGlyph[i];
         if (g === 0) continue;
@@ -931,7 +1022,7 @@ export class MediaAsciiProcessor {
 
         const slot = A.slot(g, fGlyphs[g], quantize12(col));
         if (qa !== lastAlpha) { actx.globalAlpha = qa; lastAlpha = qa; }
-        actx.drawImage(aImg, A.slotX[slot], A.slotY[slot], sw, sh, x * sw, dy, sw, sh);
+        actx.drawImage(aImg, A.slotX[slot], A.slotY[slot], sw, sh, dstX, dy, sw, sh);
         activeCells++;
       }
     }
@@ -944,7 +1035,7 @@ export class MediaAsciiProcessor {
 
     slotObj.ownerKey = ownerKey;
     slotObj.lastUsedTick = tick;
-    return slotObj.canvas;
+    return slotObj;
   }
 
   /* ---------------------------------------------------------------------- */
@@ -980,11 +1071,14 @@ export class MediaAsciiProcessor {
     const fitH = e.viewH * fitMargin;
     const displayFit = Math.min(fitW / entry.uprightW, fitH / entry.uprightH) * mobileMul;
 
-    // Sobremuestreo interno de celdas (1.32× más caracteres dentro del mismo tamaño visual en pantalla!)
-    const densityBoost = MEDIA.internalDensityBoost || 1.3;
+    const densityBoost = e.isMobileDevice
+      ? (MEDIA.internalDensityBoostMobile || 1.12)
+      : (MEDIA.internalDensityBoost || 1.28);
+    const maxTw = Math.min(352, Math.floor((this._sheetPool[0].canvas.width) / Math.max(1, e.subCwd)) & ~1);
+    const maxTh = Math.min(352, Math.floor((this._sheetPool[0].canvas.height) / Math.max(1, e.subChd)) & ~1);
     const sampleScale = displayFit * (baseScale < 0.65 ? baseScale : 1.0) * densityBoost;
-    const tw = Math.max(20, Math.round((entry.uprightW * sampleScale) / e.fineCellW) & ~1);
-    const th = Math.max(20, Math.round((entry.uprightH * sampleScale) / e.fineCellH) & ~1);
+    const tw = clamp(Math.round((entry.uprightW * sampleScale) / e.fineCellW) & ~1, 20, maxTw);
+    const th = clamp(Math.round((entry.uprightH * sampleScale) / e.fineCellH) & ~1, 20, maxTh);
 
     const rot = entry.rotOverride !== null ? entry.rotOverride : entry.spec.rotQuarter;
     const reSampled = this._needsSample(entry, tw, th, rot, nowSec);
@@ -994,7 +1088,7 @@ export class MediaAsciiProcessor {
 
     const warmth = clamp(o.warmth !== undefined ? o.warmth : entry.spec.warmth, 0, 1);
     const warmthQ = Math.round(warmth * 20);
-    const sheetCanvas = this._acquireAsciiSheet(entry, warmthQ, reSampled);
+    const sheetSlot = this._acquireAsciiSheet(entry, warmthQ, reSampled);
 
     const dissolve = clamp(o.dissolve !== undefined ? o.dissolve : 0, 0, 1);
     const materialize = clamp(o.materialize !== undefined ? o.materialize : 1, 0, 1);
@@ -1005,8 +1099,8 @@ export class MediaAsciiProcessor {
     const breath = isVideo ? 1.0 : (1.0 + 0.014 * Math.sin(nowSec * 0.72) + 0.007 * beatPulse);
     const targetVisualScale = (baseScale / (baseScale < 0.65 ? baseScale : 1.0)) / densityBoost * breath;
 
-    const dwPx = sheetCanvas.width * targetVisualScale;
-    const dhPx = sheetCanvas.height * targetVisualScale;
+    const dwPx = sheetSlot.pw * targetVisualScale;
+    const dhPx = sheetSlot.ph * targetVisualScale;
 
     const parShiftX = (Math.sin(nowSec * 0.52) * 2.5 + this.parallaxX * 7.5) * e.dpr;
     const parShiftY = (Math.cos(nowSec * 0.64) * 1.8 + this.parallaxY * 5.0) * e.dpr;
@@ -1029,10 +1123,11 @@ export class MediaAsciiProcessor {
 
     if (coreAlpha > 0.008) {
       e.queuePortraitQuad(
-        sheetCanvas, null,
+        sheetSlot.canvas, null,
         dxPx, dyPx, dwPx, dhPx,
         coreAlpha, bloomAlpha, entry.activeCells,
-        occCx, occCy, occRx, occRy, coreAlpha
+        occCx, occCy, occRx, occRy, coreAlpha,
+        sheetSlot.pw, sheetSlot.ph
       );
     }
 

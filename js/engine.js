@@ -9,7 +9,7 @@
  *    100% en glifos ASCII del `fineAtlas` + partículas vivas en tiempo real
  *    → detalle fotográfico máximo en < 1.5 ms por frame (60 FPS sólidos).
  */
-import { GRID, ATLAS, COMPOSITE, LAYER, LAYER_COUNT } from './config.js';
+import { GRID, ATLAS, COMPOSITE, LAYER, LAYER_COUNT } from './config.js?v=5';
 
 /* ======================================================================== */
 /*  Utilidades de color (enteros 0xRRGGBB, sin strings)                     */
@@ -215,6 +215,7 @@ export class AsciiEngine {
       this._quads.push({
         layer: LAYER.PORTRAIT,
         canvas: null, bloom: null,
+        sx: 0, sy: 0, sw: 0, sh: 0,
         dx: 0, dy: 0, dw: 0, dh: 0,
         alpha: 0, bloomAlpha: 0, cellEstimate: 0,
         occludeCx: 0.5, occludeCy: 0.5, occludeRx: 0.0, occludeRy: 0.0, occludeStrength: 0,
@@ -227,7 +228,8 @@ export class AsciiEngine {
     this.fineColX = new Int32Array(2048);
     this.fineRowY = new Int32Array(2048);
 
-    this.atlas = new GlyphAtlas(ATLAS.maxGlyphs, ATLAS.size || 1024);
+    const coarseAtlasSize = this.isMobileDevice ? (ATLAS.sizeMobile || 768) : (ATLAS.size || 1024);
+    this.atlas = new GlyphAtlas(ATLAS.maxGlyphs, coarseAtlasSize);
     this.fineAtlas = new GlyphAtlas(ATLAS.maxFineGlyphs, ATLAS.fineSize || 512);
 
     this.stats = { drawn: 0, glowDrawn: 0, composited: 0, fineDrawn: 0 };
@@ -481,16 +483,26 @@ export class AsciiEngine {
   /**
    * Encola una lámina pre-rasterizada 100% con glifos de `fineAtlas` en cualquier
    * capa Z (`LAYER.GARDEN`, `LAYER.PORTRAIT`, `LAYER.LYRICS`).
+   * Soporta sub-rectángulo fuente `(srcW, srcH)` para reutilizar canvases de tamaño
+   * fijo sin reasignar `.width`/`.height` (cero churn de IOSurface en Safari iOS).
    */
   queueLayerQuad(
     layer, canvas, bloom, dx, dy, dw, dh, alpha, bloomAlpha, cellEstimate,
-    occCx = 0.5, occCy = 0.5, occRx = 0, occRy = 0, occStrength = 0
+    occCx = 0.5, occCy = 0.5, occRx = 0, occRy = 0, occStrength = 0,
+    srcW = 0, srcH = 0
   ) {
     if (this._quadCount >= MAX_LAYER_QUADS || alpha <= 0.005 || !canvas) return;
+    const sw = srcW > 0 ? srcW : canvas.width;
+    const sh = srcH > 0 ? srcH : canvas.height;
+    if (sw <= 0 || sh <= 0) return;
     const q = this._quads[this._quadCount++];
     q.layer = layer;
     q.canvas = canvas;
     q.bloom = bloom;
+    q.sx = 0;
+    q.sy = 0;
+    q.sw = sw;
+    q.sh = sh;
     q.dx = dx;
     q.dy = dy;
     q.dw = dw;
@@ -507,11 +519,11 @@ export class AsciiEngine {
 
   queuePortraitQuad(
     canvas, bloom, dx, dy, dw, dh, alpha, bloomAlpha, cellEstimate,
-    occCx, occCy, occRx, occRy, occStrength
+    occCx, occCy, occRx, occRy, occStrength, srcW = 0, srcH = 0
   ) {
     this.queueLayerQuad(
       LAYER.PORTRAIT, canvas, bloom, dx, dy, dw, dh, alpha, bloomAlpha, cellEstimate,
-      occCx, occCy, occRx, occRy, occStrength
+      occCx, occCy, occRx, occRy, occStrength, srcW, srcH
     );
   }
 
@@ -701,19 +713,18 @@ export class AsciiEngine {
 
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = a;
-      ctx.drawImage(q.canvas, q.dx, q.dy, q.dw, q.dh);
+      ctx.drawImage(q.canvas, q.sx, q.sy, q.sw, q.sh, q.dx, q.dy, q.dw, q.dh);
       count += q.cellEstimate;
 
-      if (q.bloomAlpha > 0.015) {
+      if (!this.isMobileDevice && q.bloomAlpha > 0.015) {
         ctx.globalCompositeOperation = 'lighter';
         if (q.bloom) {
           ctx.globalAlpha = clamp(q.bloomAlpha * ma, 0, 1);
-          ctx.drawImage(q.bloom, q.dx, q.dy, q.dw, q.dh);
+          ctx.drawImage(q.bloom, q.sx, q.sy, q.sw, q.sh, q.dx, q.dy, q.dw, q.dh);
         } else {
-          // Bloom aditivo ligero sin necesitar un segundo canvas por lámina
           const spread = 1.6 * this.dpr;
           ctx.globalAlpha = clamp(q.bloomAlpha * 0.34 * ma, 0, 1);
-          ctx.drawImage(q.canvas, q.dx - spread, q.dy - spread, q.dw + spread * 2, q.dh + spread * 2);
+          ctx.drawImage(q.canvas, q.sx, q.sy, q.sw, q.sh, q.dx - spread, q.dy - spread, q.dw + spread * 2, q.dh + spread * 2);
         }
         this.stats.glowDrawn++;
       }

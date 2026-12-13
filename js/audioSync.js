@@ -12,7 +12,7 @@
  *
  * Regla: ninguna animación se sincroniza con setTimeout; todo deriva de `time`.
  */
-import { AUDIO, ANALYSIS, BEAT } from './config.js';
+import { AUDIO, ANALYSIS, BEAT } from './config.js?v=5';
 
 const LN2 = Math.LN2;
 
@@ -33,10 +33,15 @@ function loadOffset() {
 export class AudioSync {
   constructor() {
     const a = new Audio();
-    a.preload = 'auto';
+    const isMobile = typeof navigator !== 'undefined' && (
+      /iPad|iPhone|iPod|Android|Mobile/i.test(navigator.userAgent || '') ||
+      (/Macintosh/i.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1)
+    );
+    a.preload = isMobile ? 'metadata' : 'auto';
     a.setAttribute('playsinline', '');
     a.setAttribute('webkit-playsinline', '');
     this.audio = a;
+    this._isMobile = isMobile;
     this._srcAttached = false;
     this._seekTarget = 0;
     this._seekHoldUntil = 0;
@@ -172,6 +177,12 @@ export class AudioSync {
     const a = this.audio;
     this._srcAttached = true;
     this.status = 'loading';
+    if (this._isMobile) {
+      // En Safari iOS evita decodificar 50 MB PCM antes del gesto del usuario
+      a.src = url;
+      this.status = 'ready';
+      return Promise.resolve();
+    }
     return new Promise((resolve) => {
       let done = false;
       const finish = () => {
@@ -186,8 +197,7 @@ export class AudioSync {
       a.addEventListener('error', finish, { once: true });
       a.src = url;
       a.load();
-      // En Safari iOS `loadedmetadata` puede diferirse hasta el primer gesto
-      setTimeout(finish, 1200);
+      setTimeout(finish, 900);
     });
   }
 
@@ -224,14 +234,22 @@ export class AudioSync {
 
     const a = this.audio;
     this._seekTarget = fromTime;
-    this._seekHoldUntil = performance.now() + 260;
+    this._seekHoldUntil = performance.now() + 340;
+    const applyDeferredSeek = () => {
+      if (fromTime > 0 && Math.abs(a.currentTime - fromTime) > 0.45) {
+        try {
+          a.currentTime = fromTime;
+          this._resetClock(fromTime);
+        } catch { /* ignore */ }
+      }
+    };
     if (a.readyState >= 1) {
       try { a.currentTime = fromTime; } catch { /* Safari iOS diferido */ }
     } else if (fromTime > 0) {
-      const applyDeferredSeek = () => {
-        try { a.currentTime = fromTime; } catch { /* ignore */ }
-      };
       a.addEventListener('loadedmetadata', applyDeferredSeek, { once: true });
+    }
+    if (fromTime > 0) {
+      a.addEventListener('playing', applyDeferredSeek, { once: true });
     }
 
     this._resetClock(fromTime);

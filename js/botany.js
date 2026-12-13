@@ -17,8 +17,8 @@
  *  · 1 único `<canvas>` HTML reutilizable (0 OffscreenCanvas, 0 filter, <1.5 MB VRAM,
  *    100% estable a 60 FPS en Safari iOS, Android, tablets y escritorio).
  */
-import { LAYER, BOTANY } from './config.js';
-import { clamp, rgb, lerpColor, quantize12 } from './engine.js';
+import { LAYER, BOTANY } from './config.js?v=5';
+import { clamp, rgb, lerpColor, quantize12 } from './engine.js?v=5';
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -106,11 +106,13 @@ export class GardenScene {
     this.windGlyphs = Int32Array.from(['·', '.', ':', '+', '*', '✦'].map((c) => engine.fineGlyph(c)));
     this.pollenGlyphs = Int32Array.from(['·', '.', '✦'].map((c) => engine.glyph(c)));
 
-    // Único <canvas> HTML reutilizable para la lámina ASCII 3D (cero OffscreenCanvas)
+    // Único <canvas> HTML de tamaño estático por resize (cero churn de IOSurface en Safari iOS)
     this._asciiCanvas = document.createElement('canvas');
-    this._asciiCanvas.width = 64;
-    this._asciiCanvas.height = 64;
+    this._asciiCanvas.width = 544;
+    this._asciiCanvas.height = 640;
     this._asciiCtx = this._asciiCanvas.getContext('2d');
+    this._bakedPw = 64;
+    this._bakedPh = 64;
 
     // Buffers tipados del Z-Buffer 3D en CPU (cero asignaciones por frame)
     this._bufCap = 0;
@@ -242,6 +244,10 @@ export class GardenScene {
     const vw = e.viewW || window.innerWidth || 1280;
     const vh = e.viewH || window.innerHeight || 800;
     this.isMobileLayout = vw / vh < 1.05;
+    const capW = e.isMobileDevice ? 576 : 864;
+    const capH = e.isMobileDevice ? 640 : 928;
+    if (this._asciiCanvas.width !== capW) this._asciiCanvas.width = capW;
+    if (this._asciiCanvas.height !== capH) this._asciiCanvas.height = capH;
     this._lastHeroKey = '';
   }
 
@@ -1262,14 +1268,17 @@ export class GardenScene {
   _bakeZBufferToAscii(tw, th, dissolve = 0) {
     const e = this.engine;
     const sw = e.subCwd, sh = e.subChd;
-    const pw = tw * sw, ph = th * sh;
-
-    if (this._asciiCanvas.width !== pw) this._asciiCanvas.width = pw;
-    if (this._asciiCanvas.height !== ph) this._asciiCanvas.height = ph;
+    const capW = this._asciiCanvas.width, capH = this._asciiCanvas.height;
+    const pw = Math.min(capW, tw * sw);
+    const ph = Math.min(capH, th * sh);
+    const clrW = Math.min(capW, Math.max(pw, this._bakedPw));
+    const clrH = Math.min(capH, Math.max(ph, this._bakedPh));
+    this._bakedPw = pw;
+    this._bakedPh = ph;
 
     const actx = this._asciiCtx;
     actx.setTransform(1, 0, 0, 1, 0, 0);
-    actx.clearRect(0, 0, pw, ph);
+    actx.clearRect(0, 0, clrW, clrH);
     actx.imageSmoothingEnabled = false;
 
     const zBuf = this._zBuf, rBuf = this._rBuf, gBuf = this._gBuf, bBuf = this._bBuf;
@@ -1369,8 +1378,10 @@ export class GardenScene {
         const qa = lum > 0.24 ? 1 : 0.78;
         if (qa !== lastAlpha) { actx.globalAlpha = qa; lastAlpha = qa; }
 
+        const dstX = x * sw;
+        if (dstX + sw > pw || dy + sh > ph) continue;
         const slot = A.slot(glyph, fGlyphs[glyph], quantize12(col));
-        actx.drawImage(aImg, A.slotX[slot], A.slotY[slot], sw, sh, x * sw, dy, sw, sh);
+        actx.drawImage(aImg, A.slotX[slot], A.slotY[slot], sw, sh, dstX, dy, sw, sh);
         activeCells++;
       }
     }
@@ -1474,7 +1485,9 @@ export class GardenScene {
         cxNorm, cyNorm,
         (dwPx * 0.36) / Math.max(1, e.pxW),
         (dhPx * 0.36) / Math.max(1, e.pxH),
-        alpha * 0.72 * (1 - dissolve * 0.8)
+        alpha * 0.72 * (1 - dissolve * 0.8),
+        this._bakedPw,
+        this._bakedPh
       );
     }
 

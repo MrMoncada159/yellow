@@ -19,8 +19,8 @@
  *  · Mientras carga, dibuja únicamente un pequeño anillo silencioso de puntos
  *    ASCII girando en el centro sobre el cielo estrellado (cero texto).
  */
-import { AUDIO, MEDIA, BUTTERFLIES, LAYER } from './config.js';
-import { clamp, lerpColor } from './engine.js';
+import { AUDIO, MEDIA, BUTTERFLIES, LAYER } from './config.js?v=5';
+import { clamp, lerpColor } from './engine.js?v=5';
 
 const TAU = Math.PI * 2;
 
@@ -116,35 +116,33 @@ export class AssetPreloader {
       return text;
     };
 
-    const loadDecodedImage = async (rawSrc) => {
+    const ingestSingleImage = async (rawSrc) => {
       const url = encodeAssetUrl(rawSrc);
       const img = new Image();
       img.decoding = 'async';
-      const loaded = new Promise((resolve, reject) => {
-        img.onload = () => resolve(img);
+      await new Promise((resolve, reject) => {
+        img.onload = () => resolve();
         img.onerror = () => reject(new Error(`Error decodificando imagen ${url}`));
+        img.src = url;
       });
-      img.src = url;
-      await loaded;
-      if (typeof img.decode === 'function') {
-        await img.decode().catch(() => {});
-      }
+      // Extrae recorte compacto en TypedArray y libera el CGImage de inmediato (0 pico de RAM en iOS!)
+      this.media.ingestAndReleaseImage(rawSrc, img);
+      img.onload = null;
+      img.onerror = null;
+      try { img.src = ''; } catch { /* ignore */ }
       bump();
-      return [rawSrc, img];
     };
 
     const loadFonts = (async () => {
       if (!document.fonts || !document.fonts.load) return;
       const jobs = Promise.all([
         document.fonts.load("500 16px 'JetBrains Mono'"),
-        document.fonts.load("700 16px 'JetBrains Mono'"),
-        document.fonts.load("900 48px 'Montserrat'"),
-        document.fonts.load("italic 700 48px 'Playfair Display'"),
-        document.fonts.load("700 48px 'Cinzel'"),
-        document.fonts.load("400 56px 'Great Vibes'"),
-        document.fonts.load("700 56px 'Dancing Script'"),
+        document.fonts.load("900 40px 'Montserrat'"),
+        document.fonts.load("italic 700 40px 'Playfair Display'"),
+        document.fonts.load("700 40px 'Cinzel'"),
+        document.fonts.load("400 48px 'Great Vibes'"),
       ]).catch(() => {});
-      await Promise.race([jobs, new Promise((r) => setTimeout(r, 2200))]);
+      await Promise.race([jobs, new Promise((r) => setTimeout(r, 1600))]);
     })();
 
     this._promise = (async () => {
@@ -153,26 +151,28 @@ export class AssetPreloader {
         const videoUrl = encodeAssetUrl(videoSrc);
 
         const coreLoad = (async () => {
-          const [catalogText, imagePairs] = await Promise.all([
-            loadText(catalogSrc).then((t) => { bump(); bump(); return t; }), // cuenta audio+video directos
-            Promise.all(imagePaths.map(loadDecodedImage)),
-            loadFonts,
-          ]);
+          // 1) Carga catálogo de mariposas + fuentes tipográficas sin bloquear memoria gráfica
+          const catalogText = await loadText(catalogSrc);
+          this.butterflies.ingestCatalogText(catalogText);
 
-          const imageMap = new Map(imagePairs);
+          // 2) Decodifica y libera cada foto UNA POR UNA secuencialmente (evita pico Jetsam de 30 MB en Safari iOS!)
+          for (let i = 0; i < imagePaths.length; i++) {
+            await ingestSingleImage(imagePaths[i]);
+          }
 
-          // Hidrata audio, video, imágenes y catálogo sin duplicar Blobs gigantes en RAM (crítico en iOS Safari)
+          await loadFonts;
+
+          // 3) Enlaza URLs directas de audio y video con preload='metadata' (0 MB PCM en reposo)
           await Promise.all([
-            this.audio.attachPreloadedUrl(audioUrl),
-            this.media.hydratePreloaded(imageMap, videoUrl),
-            Promise.resolve(this.butterflies.ingestCatalogText(catalogText)),
+            this.audio.attachPreloadedUrl(audioUrl).then(() => bump()),
+            this.media.hydratePreloaded(null, videoUrl).then(() => bump()),
           ]);
         })();
 
-        // Tope de seguridad de 4.5 s para que Safari iOS / modo ahorro jamás bloquee el inicio
+        // Tope de seguridad de 5.0 s para que Safari iOS / modo ahorro jamás bloquee el inicio
         await Promise.race([
           coreLoad,
-          new Promise((resolve) => setTimeout(resolve, 4500)),
+          new Promise((resolve) => setTimeout(resolve, 5000)),
         ]);
 
         this.progress = 1;

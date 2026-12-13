@@ -9,17 +9,17 @@
  *   5. engine.composite()/draw()  composición 5 capas + atlas → canvas
  *   6. hud.update()               (sólo si está visible)
  */
-import { AUDIO, LAYER, LAYER_NAMES, SIGNATURE } from './config.js';
-import { AsciiEngine } from './engine.js';
-import { AudioSync } from './audioSync.js';
-import { Starfield, GoldenPulse } from './starfield.js';
-import { GardenScene } from './botany.js';
-import { MediaAsciiProcessor } from './mediaAscii.js';
-import { ButterflyScene } from './butterflies.js';
-import { LyricsEngine } from './lyrics.js';
-import { SignatureScene } from './signature.js';
-import { TimelineDirector } from './timeline.js';
-import { AssetPreloader } from './preloader.js';
+import { AUDIO, LAYER, LAYER_NAMES, SIGNATURE } from './config.js?v=5';
+import { AsciiEngine } from './engine.js?v=5';
+import { AudioSync } from './audioSync.js?v=5';
+import { Starfield, GoldenPulse } from './starfield.js?v=5';
+import { GardenScene } from './botany.js?v=5';
+import { MediaAsciiProcessor } from './mediaAscii.js?v=5';
+import { ButterflyScene } from './butterflies.js?v=5';
+import { LyricsEngine } from './lyrics.js?v=5';
+import { SignatureScene } from './signature.js?v=5';
+import { TimelineDirector } from './timeline.js?v=5';
+import { AssetPreloader } from './preloader.js?v=5';
 
 const $ = (id) => document.getElementById(id);
 

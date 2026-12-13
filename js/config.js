@@ -28,12 +28,12 @@ export const AUDIO = Object.freeze({
   syncOffsetDefault: 0.0,
   offsetStep: 0.1,
   offsetFineStep: 0.01,
-  offsetStorageKey: 'yellow-ascii.syncOffset',
+  offsetStorageKey: 'yellow-ascii.syncOffset.v5',
   autoLatencyCompensation: false,
   clock: {
-    maxExtrapolation: 0.25,
-    hardResync: 0.06,
-    slew: 0.15,
+    maxExtrapolation: 0.20,
+    hardResync: 0.045,
+    slew: 0.22,
   },
 });
 
@@ -88,10 +88,10 @@ export const GRID = Object.freeze({
   fontStep: 0.5,
   lineHeight: 1.12,
   maxCells: 34000,
-  maxCellsMobile: 16000,
+  maxCellsMobile: 12500,
   fineSub: 2,                            // 2×2 micro-celdas por celda base
   maxDpr: 2.5,
-  maxDprMobile: 2,                       // evita desborde de VRAM Jetsam en iPhone/iPad
+  maxDprMobile: 1.65,                    // blindaje total anti-Jetsam en Safari iOS (<15 MB VRAM estática)
   fallbackAdvance: 0.6,
 });
 
@@ -103,8 +103,9 @@ export const COMPOSITE = Object.freeze({
 });
 
 export const ATLAS = Object.freeze({
-  size: 1024,                            // 4 MB RGBA (antes 3×2048² = 50.4 MB que crasheaba iOS)
-  fineSize: 512,                         // 1 MB RGBA (>2 300 micro-glifos HD)
+  size: 1024,                            // 4 MB RGBA en escritorio
+  sizeMobile: 768,                       // 2.25 MB RGBA en iOS/móvil (>3 600 glifos)
+  fineSize: 512,                         // 1 MB RGBA (>6 000 micro-glifos HD)
   maxGlyphs: 256,
   maxFineGlyphs: 48,
   glowBlur: 4,
@@ -199,12 +200,13 @@ export const MEDIA = Object.freeze({
   // Encuadre editorial respirable (54–62% del viewport → 0 exceso de zoom, máxima nitidez óptica!)
   fitMarginDesktop: 0.56,
   fitMarginMobile: 0.62,
-  // Submuestreo interno extra (1.35× más celdas por retrato dentro del marco compacto)
-  internalDensityBoost: 1.32,
-  videoFps: 26,
+  // Submuestreo interno extra (1.28× más celdas por retrato dentro del marco compacto)
+  internalDensityBoost: 1.28,
+  internalDensityBoostMobile: 1.12,
+  videoFps: 24,
   temporalSmooth: 0.28,
-  maxBakeSide: 820,
-  maxBakeSideMobile: 520,
+  maxBakeSide: 340,
+  maxBakeSideMobile: 224,
   grade: Object.freeze({
     amber: 0xffb300,
     gold: 0xffd54f,

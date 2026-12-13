@@ -14,8 +14,8 @@
  *    (`4:24.5 – 4:27.5`), disolviendo cada trazo en polvo luminoso antes del
  *    negro puro final (`4:27.5`). Cero basura en memoria por frame.
  */
-import { LAYER, SIGNATURE } from './config.js';
-import { clamp, lerpColor } from './engine.js';
+import { LAYER, SIGNATURE } from './config.js?v=5';
+import { clamp, lerpColor } from './engine.js?v=5';
 
 const PI = Math.PI;
 

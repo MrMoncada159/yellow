@@ -8,8 +8,8 @@
  *  · Reactividad: bass → respiración radial, highs → titileo,
  *    energy → velocidad de deriva, beatPulse → destello dorado + ondas.
  */
-import { STARFIELD, PULSE, LAYER } from './config.js';
-import { lerpColor } from './engine.js';
+import { STARFIELD, PULSE, LAYER } from './config.js?v=5';
+import { lerpColor } from './engine.js?v=5';
 
 const TAU = Math.PI * 2;
 
